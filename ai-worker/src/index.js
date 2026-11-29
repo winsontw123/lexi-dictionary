@@ -288,6 +288,8 @@ async function handleAI(request, env, origin) {
 
   const upstreamData = await upstream.json().catch(() => ({}));
   if (!upstream.ok) {
+    if (upstream.status === 401 || upstream.status === 403) return json({ error: "OpenAI API 金鑰無效，或沒有權限使用這個模型。" }, 503, origin);
+    if (upstream.status === 404) return json({ error: "目前設定的模型不存在或無法使用，請檢查 Worker 模型設定。" }, 503, origin);
     const status = upstream.status === 429 ? 429 : 502;
     return json({ error: upstream.status === 429 ? "模型服務目前忙碌或達到 API 額度。" : "模型服務暫時無法完成請求。" }, status, origin);
   }
