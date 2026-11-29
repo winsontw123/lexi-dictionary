@@ -396,8 +396,15 @@ function renderCollectionSelectors(){
   for(const id of ['collectionFilter','cardCollection','quizCollection']){const el=$('#'+id);if(!el)continue;const wanted=id==='collectionFilter'?state.activeCollectionId:(el.value||state.activeCollectionId);el.innerHTML=opts;el.value=state.collections.some(c=>c.id===wanted)?wanted:state.activeCollectionId;}
   renderCategorySelectors();
 }
-function renderCategorySelectors(){const cats=collectionCategories();for(const id of ['categoryFilter','cardCategory','quizCategory']){const el=$('#'+id);if(!el)continue;const wanted=el.value||'all';el.innerHTML='<option value="all">全部分類</option>'+cats.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');el.value=cats.some(c=>c.id===wanted)?wanted:'all';}}
+function renderCategorySelectors(){
+  for(const [id,collectionId] of [['categoryFilter',state.activeCollectionId],['cardCategory',$('#cardCollection')?.value||state.activeCollectionId],['quizCategory',$('#quizCollection')?.value||state.activeCollectionId]]){
+    const el=$('#'+id);if(!el)continue;const cats=collectionCategories(collectionId),wanted=el.value||'all';
+    el.innerHTML='<option value="all">全部分類</option>'+cats.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');el.value=cats.some(c=>c.id===wanted)?wanted:'all';
+  }
+}
 
+function getQuizPool(collectionId,category){return state.words.filter(w=>(w.collectionIds||[]).includes(collectionId)&&(category==='all'||(w.categories||[]).includes(category))).map(record=>({record,gloss:getMandarinGloss(record)})).filter(x=>!!x.gloss);}
+function updateQuizPoolInfo(){const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',pool=getQuizPool(id,cat),v=$('#quizCount')?.value||'10',wanted=v==='all'?pool.length:Number(v),info=$('#quizPoolInfo');if(info)info.textContent='目前這個範圍有 '+pool.length+' 個具有中文提示的單字。'+(pool.length<wanted?'不足 '+wanted+' 題，請增加單字或降低題數。':'本次將出 '+wanted+' 題。');const start=$('#quizStart');if(start)start.disabled=pool.length<Math.min(2,wanted);}
 function renderLibrary(){
   const wordsInBook=collectionWords();
   const book=state.collections.find(c=>c.id===state.activeCollectionId);
