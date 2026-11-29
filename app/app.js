@@ -115,7 +115,8 @@ function setConnectionStatus() {
 function switchView(view) {
   state.activeView = view;
   $$(".view").forEach(section => section.classList.toggle("active", section.id === `view-${view}`));
-  $$("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  const activeNavView = view.startsWith("quiz") ? "quiz" : view;
+  $("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === activeNavView));
   if (view === "library") renderLibrary();
   if (view === "practice") renderPractice();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -657,8 +658,8 @@ function bindEvents() {
   $("#quickLookupClose").addEventListener("click",()=>{quickBackdrop.hidden=true;});
   quickBackdrop.addEventListener("click",event=>{if(event.target===quickBackdrop)quickBackdrop.hidden=true;});
   $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;switchView("search");$("#searchInput").value=value;doSearch(value);});
-  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){$("#quizSetup").hidden=true;$("#quizRun").hidden=false;}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
-  $("#quizExit").addEventListener("click",()=>{$("#quizRun").hidden=true;$("#quizSetup").hidden=false;});
+  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
+  $("#quizExit").addEventListener("click",()=>switchView("quiz"));
   $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
   $("#quizCount").addEventListener("change",updateQuizPoolInfo);
   $("#quizDirection").addEventListener("change",updateQuizPoolInfo);
