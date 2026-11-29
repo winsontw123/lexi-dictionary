@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { flattenFreeDictionaryPayload } from "./freedictionary-adapter.js";
+import { extractUsableForms, flattenFreeDictionaryPayload } from "./freedictionary-adapter.js";
 import { matchKoReaderToApi } from "./sense-matcher-v07.js";
 const [capturePath,koPath]=process.argv.slice(2);
 if(!capturePath||!koPath){console.error("Usage: node --experimental-default-type=module analyze-live-capture.mjs <capture.json> <ko-senses.json>");process.exit(2);}
@@ -17,10 +17,10 @@ for(const response of capture.results||[]){
   if(entry?.language?.code&&entry.language.code!=="en")continue;
   totals.ipa+=(entry.pronunciations||[]).filter(p=>p.type==="ipa").length;
   totals.rawForms+=(entry.forms||[]).length;
+  totals.usableForms+=extractUsableForms(entry.forms).length;
  }
  for(const sense of flat){
   totals.examples+=sense.examples.length;
-  totals.usableForms+=sense.forms.length;
   totals.mandarinTranslations+=sense.mandarinTranslations.length;
   totals.cantoneseTranslations+=sense.cantoneseTranslations.length;
  }
