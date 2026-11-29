@@ -807,7 +807,7 @@ async function saveAISettings(){
 }
 async function checkAIConnection(){
   const status=$("#aiConfigStatus");status.textContent="正在測試連線…";
-  try{const result=await testLexiAI();status.textContent="連線成功 · "+result.model+"（一般）／"+result.deepModel+"（文法與出題）";showToast("AI 服務連線成功");}
+  try{const result=await testLexiAI();status.textContent="Worker 連線成功 · API 金鑰欄位已設定（尚未實際呼叫模型）· "+result.model+"（一般）／"+result.deepModel+"（文法與出題）";showToast("AI 服務連線成功");}
   catch(error){status.textContent=error.message;showToast("AI 服務連線失敗");}
 }
 
