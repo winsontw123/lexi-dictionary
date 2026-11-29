@@ -398,8 +398,7 @@ function getQuizPool(category, type) {
   if(type==="cloze") return records.flatMap(record=>{
     if(!record.payload)return [];
     const examples=flattenFreeDictionaryPayload(record.payload).flatMap(sense=>sense.examples||[]);
-    const escaped=record.word.replace(/[.*+?^${}()|[\\]\\]/g,"\\const escaped=record.word.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\$&");");
-    const pattern=new RegExp(`(^|[^A-Za-z])(${escaped})(?=$|[^A-Za-z])`,"i");
+    const pattern=new RegExp("(^|[^A-Za-z])("+record.word+ ")(?=$|[^A-Za-z])","i");
     const example=examples.find(text=>pattern.test(text));
     return example?[{record,gloss:getMandarinGloss(record),example,pattern}]:[];
   });
