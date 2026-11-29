@@ -35,7 +35,9 @@ Do not commit API keys or access tokens to Git. Do not paste them into source fi
 - Request size and text lengths are bounded.
 - Cloudflare's approximate rate limiter is set to 8 weighted units per 60 seconds; cloze generation consumes 3 units.
 - Model output is capped per task.
-- OpenAI API charges are separate from a ChatGPT subscription. Set an API project budget/usage alert before enabling the service. Cloudflare Workers Free currently includes up to 100,000 requests per day, subject to Cloudflare's current limits.
+- OpenAI API charges are separate from a ChatGPT subscription. Set an API project budget/usage alert before enabling the service.
+- Current GPT-6 Luna text pricing is **US$0.10 / 1M input tokens** and **US$0.50 / 1M output tokens**. As a rough example, 1,000 input + 500 output tokens costs about **US$0.00035**; 100 requests of that size cost about **US$0.035**. A longer cloze request using 2,000 input + 3,000 output tokens costs about **US$0.0017**. Actual usage varies by prompt, reasoning, and response length.
+- Cloudflare Workers Free currently includes up to 100,000 requests per day, subject to Cloudflare's current limits.
 - Rate limits are approximate and local to Cloudflare locations, not a strict global spending cap. Provider-side usage controls remain important.
 
 ## Data and privacy
