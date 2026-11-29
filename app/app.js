@@ -36,7 +36,6 @@ const state = {
   quizAnswered: false,
   quizScore: 0,
   quizChoice: null,
-  quizType: "vocab",
   selectedWords: new Set(),
   viewHistory: []
 };
@@ -413,7 +412,7 @@ function renderCategorySelectors(){
 }
 
 function getQuizPool(collectionId,category){return state.words.filter(w=>(w.collectionIds||[]).includes(collectionId)&&(category==='all'||(w.categories||[]).includes(category))).map(record=>({record,gloss:getMandarinGloss(record)})).filter(x=>!!x.gloss);}
-function updateQuizPoolInfo(){const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',pool=getQuizPool(id,cat),v=$('#quizCount')?.value||'10',wanted=v==='all'?pool.length:Number(v),info=$('#quizPoolInfo');if(info)info.textContent='目前這個範圍有 '+pool.length+' 個具有中文提示的單字。'+(pool.length<wanted?'不足 '+wanted+' 題，請增加單字或降低題數。':'本次將出 '+wanted+' 題。');const start=$('#quizStart');if(start)start.disabled=pool.length<Math.min(2,wanted);}
+function updateQuizPoolInfo(){const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',pool=getQuizPool(id,cat),v=$('#quizCount')?.value||'10',wanted=v==='all'?pool.length:Number(v),info=$('#quizPoolInfo');if(info)info.textContent='目前這個範圍有 '+pool.length+' 個具有中文提示的單字。'+(pool.length<wanted?'不足 '+wanted+' 題，請增加單字或降低題數。':'本次將出 '+wanted+' 題。');const start=$('#quizStart');if(start)start.disabled=pool.length<2;}
 function renderLibrary(){
   const wordsInBook=collectionWords();
   const book=state.collections.find(c=>c.id===state.activeCollectionId);
@@ -570,7 +569,7 @@ function renderCard() {
 }
 
 function startQuiz(){
-  const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',direction=$('#quizDirection')?.value||'en-zh';state.quizDirection=direction;state.quizType='vocab';
+  const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',direction=$('#quizDirection')?.value||'en-zh';state.quizDirection=direction;
   const pool=getQuizPool(id,cat).sort(()=>Math.random()-.5),v=$('#quizCount')?.value||'10',limit=v==='all'?pool.length:Number(v),selected=pool.slice(0,Math.max(1,limit));
   if(selected.length<2){state.quiz=[];renderQuiz();return;}
   state.quiz=selected.map(item=>{const candidates=pool.filter(x=>x.record.key!==item.record.key),options=[item,...candidates.slice(0,3)].sort(()=>Math.random()-.5);return {...item,options,correctKey:item.record.key};});
