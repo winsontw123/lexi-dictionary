@@ -149,7 +149,7 @@ async function fetchPayload(word) {
     if (!response.ok) throw new Error(`字典服務回應 ${response.status}`);
     const payload = await response.json();
     if (!payload || !Array.isArray(payload.entries)) throw new Error("字典回傳的資料格式不正確。");
-    await idbPut("cache", { key: word, payload, savedAt: Date.now() });
+    await idbPut("cache", { key: word, payload, savedAt: Date.now() }).catch(error => console.warn("Cache write skipped:", error));
     return { payload, source: "network" };
   } catch (error) {
     if (cached?.payload) return { payload: cached.payload, source: "stale-cache", warning: error.message };
@@ -631,9 +631,20 @@ async function registerServiceWorker() {
 
 async function init() {
   try {
-    state.db = await openDatabase();
     bindEvents();
-    await loadState();
+    try {
+      state.db = await openDatabase();
+      await loadState();
+    } catch (storageError) {
+      console.error("Local storage unavailable; search remains active:", storageError);
+      $("#searchMessage").textContent = "本機儲存目前無法使用；查詢仍可嘗試線上進行，但收藏與備份暫時不可用。";
+      state.words = [];
+      state.categories = [];
+      state.recent = [];
+      renderLibrary();
+      renderRecent();
+      renderPractice();
+    }
     setConnectionStatus();
     registerServiceWorker();
     if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
