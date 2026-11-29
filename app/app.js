@@ -398,7 +398,7 @@ function getQuizPool(category, type) {
   if(type==="cloze") return records.flatMap(record=>{
     if(!record.payload)return [];
     const examples=flattenFreeDictionaryPayload(record.payload).flatMap(sense=>sense.examples||[]);
-    const escaped=record.word.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\$&");
+    const escaped=record.word.replace(/[.*+?^${}()|[\\]\\]/g,"\\const escaped=record.word.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\$&");");
     const pattern=new RegExp(`(^|[^A-Za-z])(${escaped})(?=$|[^A-Za-z])`,"i");
     const example=examples.find(text=>pattern.test(text));
     return example?[{record,gloss:getMandarinGloss(record),example,pattern}]:[];
@@ -723,7 +723,7 @@ function bindEvents() {
   $("#quickLookupClose").addEventListener("click",()=>{quickBackdrop.hidden=true;});
   document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!quickBackdrop.hidden)quickBackdrop.hidden=true;else if(drawer.classList.contains("open"))closeDrawer();else if(state.activeView!=="search")goBack();}});
   quickBackdrop.addEventListener("click",event=>{if(event.target===quickBackdrop)quickBackdrop.hidden=true;});
-  $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;switchView("search");$("#searchInput").value=value;doSearch(value);});
+  $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;$("#searchInput").value=value;doSearch(value);});
   $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
   $("#quizExit").addEventListener("click",()=>switchView("quiz"));
   $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
