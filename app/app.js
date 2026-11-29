@@ -658,6 +658,8 @@ function bindEvents() {
     event.preventDefault();
     doSearch($("#searchInput").value);
   });
+  bindAutocomplete();
+  bindSelectionTranslation();
   const drawer = $("#appDrawer"), backdrop = $("#drawerBackdrop");
   const closeDrawer = () => { drawer.classList.remove("open"); backdrop.hidden = true; drawer.setAttribute("aria-hidden","true"); $("#drawerOpen").setAttribute("aria-expanded","false"); };
   const openDrawer = () => { drawer.classList.add("open"); backdrop.hidden = false; drawer.setAttribute("aria-hidden","false"); $("#drawerOpen").setAttribute("aria-expanded","true"); };
@@ -674,6 +676,10 @@ function bindEvents() {
   $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
   $("#quizExit").addEventListener("click",()=>switchView("quiz"));
   $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
+  $("#quizCollection").addEventListener("change",()=>{renderCategorySelectors();updateQuizPoolInfo();});
+  $("#collectionFilter").addEventListener("change",()=>{state.activeCollectionId=$("#collectionFilter").value;state.selectedWords.clear();state.selectionMode=false;renderCategorySelectors();renderLibrary();renderPractice();updateQuizPoolInfo();});
+  $("#cardCollection").addEventListener("change",()=>{renderCategorySelectors();state.cardIndex=0;state.cardRevealed=false;renderCard();});
+  $("#createCollection").addEventListener("click",()=>createCollection().catch(e=>showToast(e.message)));
   $("#quizCount").addEventListener("change",updateQuizPoolInfo);
   $("#quizDirection").addEventListener("change",updateQuizPoolInfo);
   $("#quizType").addEventListener("change",updateQuizPoolInfo);
@@ -690,6 +696,7 @@ function bindEvents() {
   });
   $("#manualAdd").addEventListener("click", () => manualAdd().catch(error => showToast(error.message)));
   $("#createCategory").addEventListener("click", () => createCategory().catch(error => showToast(error.message)));
+  $("#toggleSelection").addEventListener("click",()=>{state.selectionMode=!state.selectionMode;if(!state.selectionMode)state.selectedWords.clear();renderLibrary();});
   $("#categoryFilter").addEventListener("change", renderLibrary);
   $("#selectAllWords").addEventListener("change",event=>{
     const visible=[...document.querySelectorAll("[data-select-word]")].map(input=>input.dataset.selectWord);
