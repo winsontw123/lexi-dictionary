@@ -353,7 +353,7 @@ function getMandarinGloss(record) {
 function updateQuizPoolInfo() {
   const category=$("#quizCategory")?.value||"all";
   const direction=$("#quizDirection")?.value||"en-zh";
-  const eligible=practiceRecords().filter(record=>(category==="all"||(record.categories||[]).includes(category))&&!!getMandarinGloss(record));
+  const eligible=state.words.filter(record=>(category==="all"||(record.categories||[]).includes(category))&&!!getMandarinGloss(record));
   const info=$("#quizPoolInfo");if(info)info.textContent=`目前有 ${eligible.length} 個可測驗單字；至少需要 2 個。`;
   const start=$("#quizStart");if(start)start.disabled=eligible.length<2;
 }
@@ -504,9 +504,10 @@ function startQuiz() {
   const category = $("#quizCategory")?.value || "all";
   const direction = $("#quizDirection")?.value || "en-zh";
   state.quizDirection = direction;
-  let pool = practiceRecords().filter(record => category === "all" || (record.categories || []).includes(category))
+  let pool = [...state.words].filter(record => category === "all" || (record.categories || []).includes(category))
     .map(record => ({ record, gloss: getMandarinGloss(record) }))
     .filter(item => direction === "en-zh" ? !!item.gloss : !!item.gloss);
+  pool = pool.sort(() => Math.random() - 0.5);
   const countValue = $("#quizCount")?.value || "10";
   const limit = countValue === "all" ? pool.length : Number(countValue);
   pool = pool.slice(0, Math.max(1, limit));
