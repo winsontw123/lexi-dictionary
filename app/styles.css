@@ -162,3 +162,8 @@ button:active{transform:scale(.985)}
 .machine-translation-supplement{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .machine-translation-supplement p{margin:8px 0 0}
 @media(max-width:520px){.collection-toolbar{display:flex}.collection-toolbar .secondary-button{padding:9px 10px;font-size:12px}.flashcard-toolbar{flex-wrap:wrap}.flashcard-toolbar select{max-width:48%}.library-toolbar{flex-wrap:wrap}.library-toolbar select{min-width:0;flex:1}}
+
+.word-suggestions{display:flex;flex-wrap:wrap;gap:7px;margin:-2px 0 12px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.word-suggestions[hidden]{display:none!important}
+.word-suggestion{border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:7px 11px;font-size:13px;color:var(--text)}
+.word-suggestion:active{background:var(--accent-soft);border-color:var(--accent)}
