@@ -364,6 +364,11 @@ function renderLibrary() {
   filter.innerHTML = `<option value="all">全部分類</option>${state.categories.map(category => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;
   filter.value = state.categories.some(item => item.id === selected) ? selected : "all";
   const words = state.words.filter(item => filter.value === "all" || (item.categories || []).includes(filter.value));
+  for (const id of ["cardCategory","quizCategory"]) {
+    const select=$("#"+id);
+    if(select){const current=select.value||"all";select.innerHTML=`<option value="all">全部單字</option>${state.categories.map(category=>`<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;select.value=state.categories.some(category=>category.id===current)?current:"all";}
+  }
+  updateQuizPoolInfo();
   const list = $("#libraryList");
   if (!words.length) {
     list.innerHTML = '<div class="empty-state">單字本目前是空的。查詢單字後，按下「加入單字本」即可收藏。</div>';
