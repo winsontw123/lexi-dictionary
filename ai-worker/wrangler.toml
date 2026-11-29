@@ -1,0 +1,16 @@
+name = "lexi-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+[vars]
+OPENAI_MODEL = "gpt-6-luna"
+ALLOWED_ORIGIN = "https://winsontw123.github.io"
+
+[[ratelimits]]
+name = "AI_LIMITER"
+namespace_id = "2026113001"
+
+[ratelimits.simple]
+limit = 8
+period = 60
