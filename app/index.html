@@ -17,11 +17,11 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <button class="icon-button nav-back" id="navBack" aria-label="返回上一頁" hidden>←</button>
       <button class="icon-button menu-button" id="drawerOpen" aria-label="開啟導覽" aria-expanded="false">☰</button>
       <a class="brand" href="./" aria-label="Lexi 首頁"><span class="brand-mark">L</span><span>LEXI</span></a>
       <div class="top-actions">
         <span id="connectionStatus" class="connection"><i></i><span>啟動中</span></span>
+        <button class="icon-button nav-back" id="navBack" aria-label="返回上一頁" title="返回上一頁" hidden>←</button>
         <button class="icon-button" id="themeToggle" aria-label="切換深色模式" title="切換主題">◐</button>
       </div>
     </header>
@@ -35,7 +35,8 @@
         </div>
         <form id="searchForm" class="search-form">
           <span class="search-symbol" aria-hidden="true">⌕</span>
-          <input id="searchInput" type="search" placeholder="輸入英文單字" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <input id="searchInput" type="search" list="wordSuggestions" placeholder="輸入英文單字" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <datalist id="wordSuggestions"></datalist>
           <button class="primary-button" id="searchButton" type="submit">查詢</button>
         </form>
         <div id="searchHomeMessage" class="search-message" aria-live="polite"></div>
@@ -54,11 +55,16 @@
 
       <section class="view" id="view-library">
         <div class="page-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1>單字本</h1><p class="muted" id="libraryCount">0 個單字</p></div><button class="primary-button" id="manualAdd">＋ 新增</button></div>
+        <div class="library-toolbar collection-toolbar">
+          <select id="collectionFilter" class="select-control" aria-label="選擇單字本"><option value="">載入單字本…</option></select>
+          <button class="secondary-button" id="createCollection">＋ 新增單字本</button>
+        </div>
         <div class="library-toolbar">
           <select id="categoryFilter" class="select-control" aria-label="依分類篩選"><option value="all">全部分類</option></select>
+          <button class="secondary-button" id="toggleSelection">選取</button>
           <button class="secondary-button" id="createCategory">建立分類</button>
         </div>
-        <div class="selection-toolbar" id="selectionToolbar">
+        <div class="selection-toolbar" id="selectionToolbar" hidden>
           <label class="selection-all"><input type="checkbox" id="selectAllWords"> 全選</label>
           <span id="selectedCount">已選 0 個</span>
           <button class="text-button" id="clearSelection">取消選取</button>
@@ -75,7 +81,7 @@
       <section class="view" id="view-practice">
         <div class="page-heading"><div><p class="eyebrow">ACTIVE RECALL</p><h1>練習</h1><p class="muted">使用已收藏的單字進行主動回想。</p></div></div>
         <section id="cardsPanel" class="practice-panel">
-          <div class="flashcard-toolbar"><div><span class="eyebrow">FLASHCARDS</span><p class="muted small">選擇範圍後開始複習</p></div><select id="cardCategory" class="select-control" aria-label="閃卡範圍"><option value="all">全部單字</option></select><span class="muted small" id="cardProgress">0 / 0</span></div>
+          <div class="flashcard-toolbar"><div><span class="eyebrow">FLASHCARDS</span><p class="muted small">選擇單字本與分類後開始複習</p></div><select id="cardCollection" class="select-control" aria-label="閃卡單字本"></select><select id="cardCategory" class="select-control" aria-label="閃卡分類"><option value="all">全部分類</option></select><span class="muted small" id="cardProgress">0 / 0</span></div>
           <div id="flashcardArea" class="flashcard-area"><div class="empty-state">先在單字本加入一些單字。</div></div>
         </section>
       </section>
@@ -83,9 +89,10 @@
       <section class="view" id="view-quiz">
         <div class="page-heading"><div><p class="eyebrow">RETRIEVAL PRACTICE</p><h1>選擇測驗</h1><p class="muted">依照自己的單字本範圍進行測驗。</p></div></div>
         <section class="quiz-setup" id="quizSetup">
-          <div class="setup-field"><label for="quizCategory">測驗範圍</label><select id="quizCategory" class="select-control"><option value="all">全部單字</option></select></div>
+          <div class="setup-field"><label for="quizCollection">單字本</label><select id="quizCollection" class="select-control"></select></div>
+          <div class="setup-field"><label for="quizCategory">分類</label><select id="quizCategory" class="select-control"><option value="all">全部分類</option></select></div>
           <div class="setup-field"><label for="quizCount">題數</label><select id="quizCount" class="select-control"><option value="10">10 題</option><option value="20">20 題</option><option value="all">全部符合單字</option></select></div>
-          <div class="setup-field"><label for="quizType">測驗類型</label><select id="quizType" class="select-control"><option value="vocab">單字選擇</option><option value="cloze">文意選填</option></select></div>
+          <div class="setup-field"><label for="quizType">測驗模式</label><select id="quizType" class="select-control"><option value="vocab">單字選擇</option></select></div>
           <div class="setup-field"><label for="quizDirection">作答方向</label><select id="quizDirection" class="select-control"><option value="en-zh">英文 → 中文</option><option value="zh-en">中文 → 英文</option></select></div>
           <p class="muted small" id="quizPoolInfo">正在整理可測驗單字…</p>
           <button class="primary-button quiz-start" id="quizStart" type="button">開始測驗</button>
@@ -130,6 +137,7 @@
     </section>
   </div>
 
+  <div id="selectionTranslate" class="selection-translate" hidden><button id="selectionTranslateButton" type="button">查詢選取文字</button></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="./app.js"></script>
 </body>
