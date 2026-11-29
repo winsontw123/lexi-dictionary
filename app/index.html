@@ -105,8 +105,33 @@
         <div id="quizArea" class="quiz-area"></div>
       </section>
 
+      <section class="view" id="view-ai">
+        <div class="page-heading"><div><p class="eyebrow">LEXI LANGUAGE ENGINE</p><h1>AI 英文助理</h1><p class="muted">詢問英文、理解文法、分析句子，或生成文意選填練習。</p></div></div>
+        <section class="ai-panel">
+          <div class="ai-panel-heading"><div><p class="eyebrow">ASK LEXI</p><h2>英文問答</h2></div><button class="text-button" id="aiClearConversation" type="button">清除對話</button></div>
+          <div class="setup-field"><label for="aiTaskMode">問題類型</label><select id="aiTaskMode" class="select-control"><option value="explain">一般英文問題</option><option value="grammar">文法解析</option><option value="sentence">句子結構分析</option><option value="translate-en-zh">英翻中</option><option value="translate-zh-en">中翻英</option></select></div>
+          <div id="aiConversation" class="ai-conversation" aria-live="polite"><div class="empty-state">可以問單字、片語、文法、句型或翻譯問題。</div></div>
+          <form id="aiChatForm" class="ai-chat-form">
+            <textarea id="aiPrompt" rows="3" maxlength="3500" placeholder="例如：為什麼這裡要用 have been，而不是 had been？" required></textarea>
+            <button class="primary-button" id="aiAskButton" type="submit">送出問題</button>
+          </form>
+        </section>
+        <section class="ai-panel ai-cloze-panel">
+          <div class="ai-panel-heading"><div><p class="eyebrow">GENERATIVE PRACTICE</p><h2>AI 文意選填</h2></div><span class="koreader-badge">自動出題</span></div>
+          <p class="muted small">生成一篇完整文章，依上下文、文法、搭配詞與語意設計選項。作答後會顯示答案與解析。</p>
+          <div class="ai-form-grid">
+            <div class="setup-field"><label for="aiClozeLevel">難度</label><select id="aiClozeLevel" class="select-control"><option value="high-school">高中基礎</option><option value="exam" selected>學測程度</option><option value="advanced">進階閱讀</option><option value="junior-high">國中程度</option></select></div>
+            <div class="setup-field"><label for="aiClozeCount">挖空數量</label><select id="aiClozeCount" class="select-control"><option value="5">5 題</option><option value="8" selected>8 題</option><option value="10">10 題</option></select></div>
+          </div>
+          <div class="setup-field"><label for="aiClozeWords">指定單字（選填）</label><textarea id="aiClozeWords" rows="2" placeholder="可輸入想練習的單字，以逗號或換行分隔；留空則由 AI 自行選材。"></textarea></div>
+          <button class="primary-button" id="aiClozeGenerate" type="button">生成文意選填</button>
+          <div id="aiClozeResult" class="ai-cloze-result"></div>
+        </section>
+      </section>
+
       <section class="view" id="view-settings">
         <div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>設定</h1><p class="muted">資料保存在目前裝置的瀏覽器中。</p></div></div>
+        <article class="settings-card ai-settings-card"><h2>AI 英文助理</h2><p class="muted">連接你自己的 Lexi AI Worker。OpenAI API 金鑰只放在 Worker 的 Secret，不會寫進網站程式碼。服務網址與存取金鑰只保存在目前瀏覽器。</p><div class="setup-field"><label for="aiEndpoint">Worker 服務網址</label><input id="aiEndpoint" type="url" placeholder="https://lexi-ai.你的帳號.workers.dev" autocomplete="url"></div><div class="setup-field"><label for="aiAccessToken">Lexi AI 存取金鑰</label><input id="aiAccessToken" type="password" placeholder="部署 Worker 時設定的 LEXI_ACCESS_TOKEN" autocomplete="off"></div><div class="button-row"><button class="primary-button" id="aiSaveSettings" type="button">儲存設定</button><button class="secondary-button" id="aiTestConnection" type="button">測試連線</button></div><p id="aiConfigStatus" class="muted small" aria-live="polite">尚未設定 AI 服務。</p><p class="muted small">AI API 費用與 ChatGPT 訂閱分開計算。部署前請先設定 API 用量預算；詳細步驟見專案中的 AI_SETUP.md。</p></article>
         <article class="settings-card"><h2>資料備份</h2><p class="muted">單字本、分類、個人筆記可匯出成 JSON。建議定期備份；清除 Safari 網站資料可能會移除本機資料。</p><div class="button-row"><button class="secondary-button" id="settingsExport">匯出備份</button><button class="secondary-button" id="settingsImport">匯入備份</button></div></article>
         <article class="settings-card" id="koreaderSettings"><h2>英漢詞庫</h2><p class="muted">匯入原始 KOReader en-zh.zip（約 15 MB）。Lexi 會在此裝置解壓並建立本機索引，請預留約 100 MB 儲存空間。安裝後可用本機詞庫查詢中英對照；它不會覆蓋 FreeDictionaryAPI 的英文詞義。來源有繁體／簡體混用，Lexi 保留原文。</p><div class="button-row"><button class="secondary-button" id="koreaderImport">匯入 KOReader en-zh.zip</button><input id="koreaderZip" type="file" accept=".zip,application/zip" hidden></div><div id="koreaderProgress" class="koreader-progress" hidden><progress id="koreaderProgressBar" max="100" value="0"></progress></div><p id="koreaderStatus" class="muted small" aria-live="polite">尚未安裝英漢詞庫。</p><details class="license-details"><summary>查看來源與授權聲明</summary><pre id="koreaderAttribution">來源：KOReader dictionaries en-zh。匯入後會保留原始 ATTRIBUTION 與 LICENSE。</pre></details></article>
         <article class="settings-card"><h2>發音</h2><p class="muted">使用 iPhone / 瀏覽器提供的英文系統語音，不是字典原生錄音。預設優先選用英式英文語音。</p></article>
@@ -123,6 +148,7 @@
         <button class="drawer-link" data-view="library"><span>▤</span><span><strong>單字本</strong><small>Your collection</small></span></button>
         <button class="drawer-link" data-view="practice"><span>◇</span><span><strong>閃卡練習</strong><small>Flashcards</small></span></button>
         <button class="drawer-link" data-view="quiz"><span>✓</span><span><strong>選擇測驗</strong><small>Quiz</small></span></button>
+        <button class="drawer-link" data-view="ai"><span>✳</span><span><strong>AI 英文助理</strong><small>Ask, explain & practice</small></span></button>
         <button class="drawer-link" data-view="settings"><span>⚙</span><span><strong>設定</strong><small>Preferences</small></span></button>
       </nav>
       <div class="drawer-foot">LEXI · PERSONAL VOCABULARY WORKSPACE</div>
