@@ -769,7 +769,7 @@ function renderAICloze(){
       else if(selectedIndex===optionIndex&&!correct)cls+=" wrong";
       return '<button class="'+cls+'" data-action="ai-cloze-answer" data-q-index="'+index+'" data-option-index="'+optionIndex+'" '+(selectedIndex!==undefined?"disabled":"")+'>'+escapeHtml(option)+'</button>';
     }).join("");
-    const selectedReason=selectedIndex===undefined?"":(correct?"<p class=\\"ai-feedback correct\\">答對了。</p>":'<p class="ai-feedback wrong">正確答案：'+escapeHtml(q.answer)+'</p>');
+    const selectedReason=selectedIndex===undefined?"":(correct?'<p class="ai-feedback correct">答對了。</p>':'<p class="ai-feedback wrong">正確答案：'+escapeHtml(q.answer)+'</p>');
     const distractor=(q.distractors||[]).find(x=>x.option===selected);
     const detail=selectedIndex===undefined?"":'<div class="ai-cloze-explanation"><p>'+escapeHtml(q.explanation)+'</p>'+(distractor?'<p class="muted small">你選的選項：'+escapeHtml(distractor.reason)+'</p>':"")+'</div>';
     return '<article class="ai-cloze-question"><div class="ai-cloze-question-title">第 '+q.number+' 題</div><div class="ai-cloze-options">'+options+'</div>'+selectedReason+detail+'</article>';
