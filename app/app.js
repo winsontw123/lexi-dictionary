@@ -348,23 +348,13 @@ async function doSearch(rawWord) {
   }
 }
 
-async function toggleSave(word) {
-  const key = normalizeWord(word);
-  const existing = state.words.find(item => item.key === key);
-  if (existing) {
-    await idbDelete("words", key);
-    state.words = state.words.filter(item => item.key !== key);
-    showToast("已從單字本移除");
-  } else {
-    const record = { key, word, payload: state.currentPayload, note: "", koreaderGloss: state.currentKoReaderGloss || "", koreaderGlossSource: "koreader-en-zh", collectionIds: [state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
-    await idbPut("words", record);
-    state.words.unshift(record);
-    showToast("已加入單字本");
-  }
-  renderDetail(state.currentPayload, word, "cache");
-  await attachKoReaderSupplement(word);
-  renderLibrary();
-  renderPractice();
+async function toggleSave(word){
+  const key=normalizeWord(word),existing=state.words.find(x=>x.key===key),inBook=existing&&(existing.collectionIds||[]).includes(state.activeCollectionId);
+  if(inBook){const updated={...existing,collectionIds:existing.collectionIds.filter(id=>id!==state.activeCollectionId),categories:(existing.categories||[]).filter(id=>collectionCategories().every(c=>c.id!==id)),updatedAt:Date.now()};
+    if(updated.collectionIds.length){await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}showToast('已從這本單字本移除');
+  }else if(existing){const updated={...existing,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
+  }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
+  renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);renderLibrary();renderPractice();
 }
 
 async function saveNote(word) {
@@ -605,13 +595,12 @@ async function openSavedWord(word) {
   if(record.payload){renderDetail(record.payload,record.word,"cache");$("#searchMessage").textContent="";await attachKoReaderSupplement(record.word);return;}
   await doSearch(record.word);
 }
-async function removeSaved(word) {
-  const key = normalizeWord(word);
-  await idbDelete("words", key);
-  state.words = state.words.filter(record => record.key !== key);
-  renderLibrary();
-  renderPractice();
-  showToast("已移除單字");
+async function removeSaved(word){
+  const key=normalizeWord(word),record=state.words.find(x=>x.key===key);if(!record)return;
+  const ids=(record.collectionIds||[]).filter(id=>id!==state.activeCollectionId);
+  if(ids.length){const updated={...record,collectionIds:ids,categories:(record.categories||[]).filter(id=>state.categories.some(c=>c.id===id&&c.collectionId!==state.activeCollectionId)),updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}
+  else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}
+  renderLibrary();renderPractice();showToast('已從目前單字本移除');
 }
 
 async function handleAction(button) {
