@@ -539,10 +539,7 @@ async function importBackup(file) {
   }
 }
 
-function practiceRecords() {
-  const category=$("#cardCategory")?.value||"all";
-  return [...state.words].filter(record=>category==="all"||(record.categories||[]).includes(category)).sort((a,b)=>(a.word||"").localeCompare(b.word||""));
-}
+function practiceRecords(){const id=$('#cardCollection')?.value||state.activeCollectionId,cat=$('#cardCategory')?.value||'all';return [...state.words].filter(w=>(w.collectionIds||[]).includes(id)&&(cat==='all'||(w.categories||[]).includes(cat))).sort((a,b)=>(a.word||'').localeCompare(b.word||''));}
 
 function renderCard() {
   const area = $("#flashcardArea");
@@ -558,49 +555,20 @@ function renderCard() {
   area.innerHTML = `<button class="flashcard ${state.cardRevealed ? "revealed" : ""}" data-action="card-reveal" aria-label="翻轉單字卡"><span class="eyebrow">${state.cardRevealed ? "ANSWER" : "RECALL"}</span><div class="flashcard-word">${escapeHtml(record.word)}</div>${state.cardRevealed ? `<div class="flashcard-answer">${escapeHtml(gloss || "中文待補充，點擊單字可編輯筆記")}</div><span class="flashcard-hint">${escapeHtml(record.note ? "個人筆記" : record.koreaderGloss ? "KOReader 詞庫" : "來源中文翻譯")}</span>` : '<span class="flashcard-hint">先回想中文意思，再翻開答案</span>'}</button><div class="flashcard-controls"><button class="secondary-button" data-action="card-prev">上一張</button><button class="primary-button" data-action="card-reveal">${state.cardRevealed ? "隱藏答案" : "翻開答案"}</button><button class="secondary-button" data-action="card-next">下一張</button></div><div class="flashcard-controls"><button class="tiny-button" data-action="card-level" data-level="learning">標記：學習中</button><button class="tiny-button" data-action="card-level" data-level="known">標記：熟悉</button></div>`;
 }
 
-function startQuiz() {
-  const category=$("#quizCategory")?.value||"all";
-  const type=$("#quizType")?.value||"vocab";
-  const direction=$("#quizDirection")?.value||"en-zh";
-  state.quizDirection=direction;state.quizType=type;
-  const pool=getQuizPool(category,type).sort(()=>Math.random()-.5);
-  const countValue=$("#quizCount")?.value||"10";
-  const limit=countValue==="all"?pool.length:Number(countValue);
-  const selected=pool.slice(0,Math.max(1,limit));
+function startQuiz(){
+  const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',direction=$('#quizDirection')?.value||'en-zh';state.quizDirection=direction;state.quizType='vocab';
+  const pool=getQuizPool(id,cat).sort(()=>Math.random()-.5),v=$('#quizCount')?.value||'10',limit=v==='all'?pool.length:Number(v),selected=pool.slice(0,Math.max(1,limit));
   if(selected.length<2){state.quiz=[];renderQuiz();return;}
-  state.quiz=selected.map(item=>{
-    const candidates=pool.filter(other=>other.record.key!==item.record.key);
-    const distractors=candidates.slice(0,3);
-    const options=[item,...distractors].sort(()=>Math.random()-.5);
-    return {...item,options,correctKey:item.record.key};
-  });
-  state.quizIndex=0;state.quizAnswered=false;state.quizScore=0;state.quizChoice=null;
-  renderQuiz();
+  state.quiz=selected.map(item=>{const candidates=pool.filter(x=>x.record.key!==item.record.key),options=[item,...candidates.slice(0,3)].sort(()=>Math.random()-.5);return {...item,options,correctKey:item.record.key};});
+  state.quizIndex=0;state.quizAnswered=false;state.quizScore=0;state.quizChoice=null;renderQuiz();
 }
-function renderQuiz() {
-  const area=$("#quizArea");
-  if(state.quiz.length<2){
-    $("#quizProgress").textContent="";
-    area.innerHTML='<div class="empty-state">符合條件的單字或例句不足 2 個。若要做 10 題，單字本中至少要有 10 個符合條件的項目。</div>';
-    return;
-  }
-  if(state.quizIndex>=state.quiz.length){
-    $("#quizProgress").textContent=`${state.quiz.length} / ${state.quiz.length}`;
-    area.innerHTML=`<div class="empty-state"><strong>本輪完成</strong><p>答對 ${state.quizScore} / ${state.quiz.length} 題。</p><button class="primary-button" data-action="quiz-restart">再測一次</button><button class="secondary-button" data-action="quiz-return">返回測驗設定</button></div>`;
-    return;
-  }
-  const question=state.quiz[state.quizIndex];
-  $("#quizProgress").textContent=`${state.quizIndex+1} / ${state.quiz.length}`;
-  const prompt=state.quizType==="cloze"
-    ? question.example.replace(question.pattern,"$1□□□□")
-    : state.quizDirection==="zh-en"?question.gloss:question.record.word;
-  const optionText=option=>state.quizType==="cloze"||state.quizDirection==="zh-en"?option.record.word:option.gloss;
-  area.innerHTML=`<div class="quiz-question"><p class="eyebrow">${state.quizType==="cloze"?"CONTEXTUAL CLOZE · 文意選填":state.quizDirection==="zh-en"?"請選出對應的英文單字":"請選出最符合的中文意思"}</p><div class="quiz-word">${escapeHtml(prompt)}</div><p class="muted small">${state.quizType==="cloze"?"依照句意與上下文，選出最適合填入空格的單字。":""}</p>${question.options.map(option=>{
-    const correct=option.record.key===question.correctKey;
-    const cls=state.quizAnswered&&correct?"correct":state.quizAnswered&&option.record.key===state.quizChoice?"wrong":"";
-    return `<button class="quiz-option ${cls}" data-action="quiz-answer" data-key="${escapeHtml(option.record.key)}" ${state.quizAnswered?"disabled":""}>${escapeHtml(optionText(option))}</button>`;
-  }).join("")}${state.quizAnswered?`<p class="search-message">${state.quizChoice===question.correctKey?"答對了。":`正確答案：${escapeHtml(question.record.word)}`}</p><button class="primary-button" data-action="quiz-next">${state.quizIndex===state.quiz.length-1?"查看結果":"下一題"}</button>`:""}</div>`;
+function renderQuiz(){
+  const area=$('#quizArea');if(state.quiz.length<2){$('#quizProgress').textContent='';area.innerHTML='<div class="empty-state">符合條件的單字不足 2 個，請檢查單字本、分類或中文提示。</div>';return;}
+  if(state.quizIndex>=state.quiz.length){$('#quizProgress').textContent=state.quiz.length+' / '+state.quiz.length;area.innerHTML='<div class="empty-state"><strong>本輪完成</strong><p>答對 '+state.quizScore+' / '+state.quiz.length+' 題。</p><button class="primary-button" data-action="quiz-restart">再測一次</button><button class="secondary-button" data-action="quiz-return">返回測驗設定</button></div>';return;}
+  const q=state.quiz[state.quizIndex];$('#quizProgress').textContent=(state.quizIndex+1)+' / '+state.quiz.length;const prompt=state.quizDirection==='zh-en'?q.gloss:q.record.word,optionText=x=>state.quizDirection==='zh-en'?x.record.word:x.gloss;
+  area.innerHTML='<div class="quiz-question"><p class="eyebrow">'+(state.quizDirection==='zh-en'?'中文 → 英文':'英文 → 中文')+'</p><div class="quiz-word">'+escapeHtml(prompt)+'</div><p class="muted small">選出最符合的答案</p>'+q.options.map(x=>{const correct=x.record.key===q.correctKey,cls=state.quizAnswered&&correct?'correct':state.quizAnswered&&x.record.key===state.quizChoice?'wrong':'';return '<button class="quiz-option '+cls+'" data-action="quiz-answer" data-key="'+escapeHtml(x.record.key)+'" '+(state.quizAnswered?'disabled':'')+'>'+escapeHtml(optionText(x))+'</button>';}).join('')+(state.quizAnswered?'<p class="search-message">'+(state.quizChoice===q.correctKey?'答對了。':'正確答案：'+escapeHtml(q.record.word)+' · '+escapeHtml(q.gloss))+'</p><button class="primary-button" data-action="quiz-next">'+(state.quizIndex===state.quiz.length-1?'查看結果':'下一題')+'</button>':'')+'</div>';
 }
+
 function renderPractice() {
   renderCard();
 }
