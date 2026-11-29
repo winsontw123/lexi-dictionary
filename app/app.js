@@ -311,9 +311,34 @@ function renderDetail(payload, word, source, warning = "") {
     <details class="detail-disclosure"><summary>資料來源與授權</summary><p class="attribution">資料來源：<a class="plain-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">Wiktionary 原始詞條 ↗</a>${license.name ? ` · 授權：${escapeHtml(license.name)}${license.url ? `（<a class="plain-link" href="${escapeHtml(license.url)}" target="_blank" rel="noopener">授權說明</a>）` : ""}` : ""}。詞義與翻譯依來源提供情況而異。</p></details>
   `;
 }
+function renderAITranslationSupplement(result){
+  const panel=$("#detailPanel");if(!panel||panel.hidden||!result)return;
+  panel.querySelector(".ai-translation-supplement")?.remove();
+  const definitions=(result.definitions||[]).map((item,index)=>'<article class="ai-translation-item"><div class="ai-translation-title">'+escapeHtml(item.partOfSpeech||"詞義 "+(index+1))+'</div><p class="ai-translation-gloss">'+escapeHtml(item.translation||"")+'</p>'+(item.nuance?'<p class="muted small">'+escapeHtml(item.nuance)+'</p>':"")+(item.exampleEnglish?'<p class="ai-example">'+escapeHtml(item.exampleEnglish)+'</p>':"")+(item.exampleChinese?'<p class="muted small">'+escapeHtml(item.exampleChinese)+'</p>':"")+'</article>').join("");
+  const section=document.createElement("section");section.className="ai-translation-supplement";
+  section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">LEXI AI</p><h3>AI 中文補充</h3></div><span class="koreader-badge">AI 生成</span></div>'+definitions+(result.caution?'<p class="muted small">'+escapeHtml(result.caution)+'</p>':"")+'<p class="muted small">AI 補充並非原始詞典釋義，請依語境判斷。</p>';
+  panel.append(section);
+}
+async function attachAIWordTranslation(word,payload){
+  const config=getAIConfig();if(!config.endpoint||!config.token)return false;
+  const saved=state.words.find(x=>x.key===normalizeWord(word));
+  const cacheKey="ai-translation-"+normalizeWord(word);
+  let result=saved?.aiTranslation||(await idbGet("cache",cacheKey).catch(()=>null))?.translation;
+  if(!result){
+    const dictionary=flattenFreeDictionaryPayload(payload).slice(0,10).map(s=>({partOfSpeech:s.partOfSpeech,definition:s.definition,examples:(s.examples||[]).slice(0,2)}));
+    result=await callLexiAI("translate",{word,dictionary,localGloss:state.currentKoReaderGloss||""});
+    await idbPut("cache",{key:cacheKey,translation:result,savedAt:Date.now()}).catch(()=>{});
+  }
+  state.currentAITranslation=result;
+  if(saved&&!saved.aiTranslation){const updated={...saved,aiTranslation:result,updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary();}
+  renderAITranslationSupplement(result);
+  return true;
+}
 async function attachMachineTranslation(word,payload){
   const hasDictionaryChinese=flattenFreeDictionaryPayload(payload).some(s=>(s.chineseTranslations||[]).length);
-  if(hasDictionaryChinese||state.currentKoReaderGloss)return;
+  if(hasDictionaryChinese){const saved=state.words.find(x=>x.key===normalizeWord(word));if(saved?.aiTranslation)renderAITranslationSupplement(saved.aiTranslation);return;}
+  try{if(await attachAIWordTranslation(word,payload))return;}catch(error){console.info("AI translation unavailable:",error.message);}
+  if(state.currentKoReaderGloss)return;
   const panel=$('#detailPanel');if(!panel||panel.hidden)return;
   try{
     const key='mt-'+normalizeWord(word),cached=await idbGet('cache',key).catch(()=>null);let translated=cached?.translation;
@@ -327,6 +352,7 @@ async function doSearch(rawWord) {
   const word = normalizeWord(rawWord);
   state.currentMachineGloss = "";
   state.currentKoReaderGloss = "";
+  state.currentAITranslation = null;
   if (!word || !/^[a-z][a-z' -]*$/i.test(word)) {
     $("#searchHomeMessage").textContent = "請輸入英文字母組成的單字或片語。";
     return;
@@ -374,8 +400,8 @@ async function toggleSave(word){
   const key=normalizeWord(word),existing=state.words.find(x=>x.key===key),inBook=existing&&(existing.collectionIds||[]).includes(state.activeCollectionId);
   if(inBook){const updated={...existing,collectionIds:existing.collectionIds.filter(id=>id!==state.activeCollectionId),categories:(existing.categories||[]).filter(id=>collectionCategories().every(c=>c.id!==id)),updatedAt:Date.now()};
     if(updated.collectionIds.length){await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}showToast('已從這本單字本移除');
-  }else if(existing){const updated={...existing,machineGloss:existing.machineGloss||state.currentMachineGloss||'',collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
-  }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',machineGloss:state.currentMachineGloss||'',koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
+  }else if(existing){const updated={...existing,machineGloss:existing.machineGloss||state.currentMachineGloss||'',aiTranslation:existing.aiTranslation||state.currentAITranslation||null,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
+  }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',machineGloss:state.currentMachineGloss||'',aiTranslation:state.currentAITranslation||null,koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
   renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);renderLibrary();renderPractice();
 }
 
@@ -384,10 +410,10 @@ async function saveNote(word) {
   let record = state.words.find(item => item.key === key);
   const note = $("#wordNote")?.value.trim() || "";
   if (!record) {
-    record = { key, word, payload: state.currentPayload, note, machineGloss:state.currentMachineGloss||"", collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+    record = { key, word, payload: state.currentPayload, note, machineGloss:state.currentMachineGloss||"", aiTranslation:state.currentAITranslation||null, collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     state.words.unshift(record);
   } else {
-    record = { ...record, payload: state.currentPayload || record.payload, machineGloss:record.machineGloss||state.currentMachineGloss||'', collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
+    record = { ...record, payload: state.currentPayload || record.payload, machineGloss:record.machineGloss||state.currentMachineGloss||'', aiTranslation:record.aiTranslation||state.currentAITranslation||null, collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
     state.words = state.words.map(item => item.key === key ? record : item);
   }
   await idbPut("words", record);
@@ -398,7 +424,7 @@ async function saveNote(word) {
 
 function getMandarinGlosses(record){
   const out=[];const add=value=>{const v=String(value||'').trim();if(v&&!out.includes(v))out.push(v);};
-  add(record.note);add(record.koreaderGloss);add(record.machineGloss);
+  add(record.note);add(record.koreaderGloss);add(record.machineGloss);for(const item of record.aiTranslation?.definitions||[])add(item.translation);
   if(record.payload)for(const sense of flattenFreeDictionaryPayload(record.payload)){for(const t of [...(sense.mandarinTranslations||[]),...(sense.unspecifiedChineseTranslations||[]),...(sense.chineseTranslations||[])])add(t.word);}
   return out;
 }
@@ -618,6 +644,7 @@ async function openSavedWord(word) {
   if(!record)return;
   state.currentKoReaderGloss=record.koreaderGloss||"";
   state.currentMachineGloss=record.machineGloss||"";
+  state.currentAITranslation=record.aiTranslation||null;
   switchView("word-detail");
   $("#searchInput").value=record.word;
   $("#searchMessage").textContent=record.payload?"":"正在載入單字資料⋯";
