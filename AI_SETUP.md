@@ -25,8 +25,8 @@ This step requires the site owner to use their own Cloudflare account and OpenAI
    `wrangler secret put LEXI_ACCESS_TOKEN`
 4. Deploy:
    `wrangler deploy`
-4. Copy the resulting Worker URL (for example, `https://lexi-ai.<your-subdomain>.workers.dev`).
-5. In Lexi, open **設定 → AI 英文助理**, enter the Worker URL and the same access token, save, then test the connection.
+5. Copy the resulting Worker URL (for example, `https://lexi-ai.<your-subdomain>.workers.dev`).
+6. In Lexi, open **設定 → AI 英文助理**, enter the Worker URL and the same access token, save, then test the connection.
 
 Do not commit API keys or access tokens to Git. Do not paste them into source files, issues, or pull requests.
 
