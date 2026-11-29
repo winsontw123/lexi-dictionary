@@ -353,7 +353,7 @@ async function toggleSave(word) {
     state.words = state.words.filter(item => item.key !== key);
     showToast("已從單字本移除");
   } else {
-    const record = { key, word, payload: state.currentPayload, note: "", koreaderGloss: state.currentKoReaderGloss || "", koreaderGlossSource: "koreader-en-zh", categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+    const record = { key, word, payload: state.currentPayload, note: "", koreaderGloss: state.currentKoReaderGloss || "", koreaderGlossSource: "koreader-en-zh", collectionIds: [state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     await idbPut("words", record);
     state.words.unshift(record);
     showToast("已加入單字本");
@@ -369,7 +369,7 @@ async function saveNote(word) {
   let record = state.words.find(item => item.key === key);
   const note = $("#wordNote")?.value.trim() || "";
   if (!record) {
-    record = { key, word, payload: state.currentPayload, note, categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+    record = { key, word, payload: state.currentPayload, note, collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     state.words.unshift(record);
   } else {
     record = { ...record, payload: state.currentPayload || record.payload, note, updatedAt: Date.now() };
@@ -416,64 +416,55 @@ function updateQuizPoolInfo() {
     : `目前有 ${pool.length} 個單字具有中文提示。${pool.length<wanted?`不足 ${wanted} 題，請增加有中文的單字或降低題數。`:`本次將出 ${wanted} 題。`}`;
   const start=$("#quizStart");if(start)start.disabled=pool.length<Math.max(2,wanted);
 }
-function renderLibrary() {
-  $("#libraryCount").textContent = `${state.words.length} 個單字`;
-  const filter = $("#categoryFilter");
-  const selected = filter.value || "all";
-  filter.innerHTML = `<option value="all">全部分類</option>${state.categories.map(category => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;
-  filter.value = state.categories.some(item => item.id === selected) ? selected : "all";
-  const words = state.words.filter(item => filter.value === "all" || (item.categories || []).includes(filter.value));
-  for (const id of ["cardCategory","quizCategory"]) {
-    const select=$("#"+id);
-    if(select){const current=select.value||"all";select.innerHTML=`<option value="all">全部單字</option>${state.categories.map(category=>`<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;select.value=state.categories.some(category=>category.id===current)?current:"all";}
-  }
-  updateQuizPoolInfo();
-  const list = $("#libraryList");
-  if (!words.length) {
-    list.innerHTML = '<div class="empty-state">目前沒有符合條件的單字。</div>';
-    updateSelectionUI();
-    return;
-  }
-  list.innerHTML = words.map(record => {
-    const gloss = getMandarinGloss(record) || "中文待補充";
-    const categories = (record.categories || []).map(id => state.categories.find(category => category.id === id)?.name).filter(Boolean);
-    const selectedWord = state.selectedWords.has(record.key);
-    return `<article class="word-row ${selectedWord?"selected":""}" data-action="open-saved" data-word="${escapeHtml(record.word)}" tabindex="0" role="button" aria-label="開啟 ${escapeHtml(record.word)} 詳細單字頁">
-      <input class="word-select" type="checkbox" data-select-word="${escapeHtml(record.key)}" aria-label="選取 ${escapeHtml(record.word)}" ${selectedWord?"checked":""}>
-      <div class="word-row-main"><div class="word-row-title">${escapeHtml(record.word)}</div><div class="word-row-gloss">${escapeHtml(gloss)}</div><div class="word-row-meta">${categories.map(name => `<span class="mini-tag">${escapeHtml(name)}</span>`).join("")}<span class="mini-tag">${escapeHtml(record.level || "new")}</span></div></div>
-      <button class="tiny-button danger-text" data-action="remove-saved" data-word="${escapeHtml(record.word)}" aria-label="移除 ${escapeHtml(record.word)}">移除</button>
-    </article>`;
-  }).join("");
-  updateSelectionUI();
+function renderLibrary(){
+  const wordsInBook=collectionWords();
+  const book=state.collections.find(c=>c.id===state.activeCollectionId);
+  $('#libraryCount').textContent=wordsInBook.length+' 個單字 · '+(book?.name||'單字本');
+  renderCollectionSelectors();
+  const filter=$('#categoryFilter'), cats=collectionCategories(), old=filter.value||'all';
+  filter.innerHTML='<option value="all">全部分類</option>'+cats.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+  filter.value=cats.some(c=>c.id===old)?old:'all';
+  const words=wordsInBook.filter(w=>filter.value==='all'||(w.categories||[]).includes(filter.value));
+  const list=$('#libraryList');
+  if(!words.length){list.innerHTML='<div class="empty-state">這本單字本目前沒有符合條件的單字。查詢單字後，加入目前單字本即可收藏。</div>';updateSelectionUI();return;}
+  list.innerHTML=words.map(record=>{
+    const gloss=getMandarinGloss(record)||'中文待補充';
+    const tags=(record.categories||[]).map(id=>cats.find(c=>c.id===id)?.name).filter(Boolean);
+    const checked=state.selectedWords.has(record.key);
+    return '<article class="word-row '+(checked?'selected':'')+'" data-action="open-saved" data-word="'+escapeHtml(record.word)+'" tabindex="0" role="button" aria-label="開啟 '+escapeHtml(record.word)+' 詳細單字頁">'+
+      (state.selectionMode?'<input class="word-select" type="checkbox" data-select-word="'+escapeHtml(record.key)+'" aria-label="選取 '+escapeHtml(record.word)+'" '+(checked?'checked':'')+'>':'')+
+      '<div class="word-row-main"><div class="word-row-title">'+escapeHtml(record.word)+'</div><div class="word-row-gloss">'+escapeHtml(gloss)+'</div><div class="word-row-meta">'+tags.map(n=>'<span class="mini-tag">'+escapeHtml(n)+'</span>').join('')+'<span class="mini-tag">'+escapeHtml(record.level||'new')+'</span></div></div>'+
+      '<button class="tiny-button danger-text" data-action="remove-saved" data-word="'+escapeHtml(record.word)+'" aria-label="移除 '+escapeHtml(record.word)+'">移除</button></article>';
+  }).join(''); updateSelectionUI();
 }
-function updateSelectionUI() {
-  const visible = [...document.querySelectorAll("[data-select-word]")];
-  const count = state.selectedWords.size;
-  $("#selectedCount").textContent = `已選 ${count} 個`;
-  $("#selectionToolbar").classList.toggle("has-selection", count > 0);
-  $("#selectAllWords").checked = visible.length > 0 && visible.every(input=>state.selectedWords.has(input.dataset.selectWord));
+function updateSelectionUI(){
+  const visible=[...document.querySelectorAll('[data-select-word]')], count=state.selectedWords.size;
+  $('#selectedCount').textContent='已選 '+count+' 個';
+  $('#selectionToolbar').hidden=!state.selectionMode;
+  $('#selectionToolbar').classList.toggle('has-selection',count>0);
+  $('#toggleSelection').textContent=state.selectionMode?'完成選取':'選取';
+  $('#selectAllWords').checked=visible.length>0&&visible.every(el=>state.selectedWords.has(el.dataset.selectWord));
 }
-async function createCategory() {
-  const name = window.prompt(state.selectedWords.size ? `建立分類，並將已選取的 ${state.selectedWords.size} 個單字加入此分類：` : "分類名稱（例如：段考一、閱讀常見字）")?.trim();
-  if (!name) return;
-  if (state.categories.some(category => category.name.toLowerCase() === name.toLowerCase())) {
-    showToast("這個分類已存在");
-    return;
-  }
-  const categoryId = globalThis.crypto?.randomUUID ? crypto.randomUUID() : `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const category = { id: `cat-${categoryId}`, name, createdAt: Date.now() };
-  await idbPut("categories", category);
-  state.categories.push(category);
-  if (state.selectedWords.size) {
-    const selected = new Set(state.selectedWords);
-    const updated = state.words.map(record => selected.has(record.key) ? {...record,categories:[...new Set([...(record.categories||[]),category.id])],updatedAt:Date.now()} : record);
-    await Promise.all(updated.filter(record=>selected.has(record.key)).map(record=>idbPut("words",record)));
-    state.words=updated;
-    state.selectedWords.clear();
-    showToast(`分類「${name}」已建立，並加入所選單字`);
-  } else showToast("分類已建立");
-  renderLibrary();
+async function createCollection(){
+  const name=window.prompt('新單字本名稱（例如：學測核心字、閱讀單字）')?.trim();if(!name)return;
+  if(state.collections.some(c=>c.name.toLowerCase()===name.toLowerCase())){showToast('同名單字本已存在');return;}
+  const item={id:'collection-'+(crypto.randomUUID?.()||Date.now()),name,createdAt:Date.now()};
+  await idbPut('collections',item);state.collections.push(item);state.activeCollectionId=item.id;state.selectionMode=false;state.selectedWords.clear();
+  renderCollectionSelectors();renderLibrary();renderPractice();updateQuizPoolInfo();showToast('已建立單字本「'+name+'」');
 }
+async function createCategory(){
+  const book=state.collections.find(c=>c.id===state.activeCollectionId);
+  const name=window.prompt(state.selectedWords.size?'建立分類並加入已選取的 '+state.selectedWords.size+' 個單字：':'分類名稱（例如：段考一、閱讀常見字）')?.trim();if(!name)return;
+  if(collectionCategories().some(c=>c.name.toLowerCase()===name.toLowerCase())){showToast('這本單字本已有同名分類');return;}
+  const category={id:'cat-'+(crypto.randomUUID?.()||Date.now()),name,collectionId:state.activeCollectionId,createdAt:Date.now()};
+  await idbPut('categories',category);state.categories.push(category);
+  if(state.selectedWords.size){const selected=new Set(state.selectedWords);const updated=collectionWords().map(w=>selected.has(w.key)?{...w,categories:[...new Set([...(w.categories||[]),category.id])],updatedAt:Date.now()}:w);
+    await Promise.all(updated.filter(w=>selected.has(w.key)).map(w=>idbPut('words',w)));const map=new Map(updated.map(w=>[w.key,w]));state.words=state.words.map(w=>map.get(w.key)||w);
+    state.selectedWords.clear();showToast('已建立「'+name+'」，加入 '+selected.size+' 個單字');
+  }else showToast('已在「'+(book?.name||'單字本')+'」建立分類「'+name+'」');
+  renderCategorySelectors();renderLibrary();
+}
+
 async function manualAdd() {
   const raw = window.prompt("輸入要加入單字本的英文單字");
   const word = normalizeWord(raw);
@@ -488,7 +479,7 @@ async function manualAdd() {
     return;
   }
   const note = window.prompt("中文意思或個人筆記（可留空）") || "";
-  const record = { key, word, payload: null, note: note.trim(), categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+  const record = { key, word, payload: null, note: note.trim(), collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
   await idbPut("words", record);
   state.words.unshift(record);
   renderLibrary();
