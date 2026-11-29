@@ -115,7 +115,7 @@ function setConnectionStatus() {
 function switchView(view) {
   state.activeView = view;
   $$(".view").forEach(section => section.classList.toggle("active", section.id === `view-${view}`));
-  $("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  $$("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   if (view === "library") renderLibrary();
   if (view === "practice") renderPractice();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -650,7 +650,7 @@ function bindEvents() {
   $("#drawerOpen").addEventListener("click", openDrawer);
   $("#drawerClose").addEventListener("click", closeDrawer);
   backdrop.addEventListener("click", closeDrawer);
-  $("[data-view]").forEach(button => button.addEventListener("click", () => { switchView(button.dataset.view); closeDrawer(); }));
+  $$("[data-view]").forEach(button => button.addEventListener("click", () => { switchView(button.dataset.view); closeDrawer(); }));
   const quickBackdrop=$("#quickLookupBackdrop");
   $("#quickLookupOpen").addEventListener("click",()=>{quickBackdrop.hidden=false;$("#quickLookupInput").focus();});
   $("#quickLookupClose").addEventListener("click",()=>{quickBackdrop.hidden=true;});
