@@ -13,7 +13,7 @@ export async function captureDictionaryWords(words=DEFAULT_WORDS,{fetchImpl=glob
    }catch(e){error=String(e?.message||e);if(attempt<maxRetries)await sleep(800*(attempt+1));}
   }
   if(response)try{payload=await response.json()}catch(e){error=`Invalid JSON: ${String(e?.message||e)}`;}
-  results.push({requestedWord:word,httpStatus:response?.status??null,ok:!!response?.ok,capturedAt:new Date().toISOString(),payload,error});
+  results.push({requestedWord:word,httpStatus:response?.status??null,ok:!!response?.ok&&payload!==null&&!error,capturedAt:new Date().toISOString(),payload,error});
   onProgress({completed:i+1,total:words.length,word,status:response?.status??"network-error"});
   if(i<words.length-1)await sleep(delayMs);
  }
