@@ -1,0 +1,32 @@
+name: Lexi app checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "diagnostics/lexi-v07/**"
+      - ".github/workflows/lexi-app-tests.yml"
+  push:
+    branches: [main, feature/lexi-app-v08-pwa]
+    paths:
+      - "app/**"
+      - "diagnostics/lexi-v07/**"
+      - ".github/workflows/lexi-app-tests.yml"
+
+jobs:
+  app-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check app/app.js
+          node --check app/sw.js
+      - name: Check app DOM and PWA contracts
+        run: node app/test-app-contract.mjs
+      - name: Run dictionary data-layer regression tests
+        run: node --experimental-default-type=module diagnostics/lexi-v07/test-v07.mjs

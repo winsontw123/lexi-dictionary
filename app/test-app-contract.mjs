@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.dirname(new URL(import.meta.url).pathname);
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
+const queriedIds = new Set([...js.matchAll(/\$\("#([A-Za-z0-9_-]+)"/g)].map(match => match[1]));
+const dynamicallyCreated = new Set(['wordNote']);
+const missing = [...queriedIds].filter(id => !ids.has(id) && !dynamicallyCreated.has(id));
+assert.deepEqual(missing, [], `App JS references missing HTML IDs: ${missing.join(', ')}`);
+for (const required of ['searchForm','searchInput','detailPanel','libraryList','flashcardArea','quizArea','importFile','toast']) {
+  assert.ok(ids.has(required), `Missing required app element: ${required}`);
+}
+for (const feature of ['indexedDB.open','createObjectStore("words"','createObjectStore("cache"','SpeechSynthesisUtterance','lexi-backup-v1','serviceWorker.register']) {
+  assert.ok(js.includes(feature), `Missing app feature marker: ${feature}`);
+}
+assert.equal(manifest.scope, './');
+assert.equal(manifest.start_url, './');
+assert.equal(manifest.display, 'standalone');
+assert.ok(sw.includes('freedictionaryapi.com') === false, 'API data must remain network-only and must not be cached by the service worker');
+assert.ok(css.includes('.bottom-nav'));
+console.log(`PASS: ${queriedIds.size} DOM selectors resolve; IndexedDB, backup, speech, manifest and offline-shell contracts present.`);
