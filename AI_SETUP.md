@@ -6,24 +6,26 @@ Lexi's AI features use a small Cloudflare Worker as a private gateway to the Ope
 
 - English questions, grammar explanations, sentence analysis, and translation.
 - AI-generated English cloze passages with four options per blank, answer explanations, and distractor explanations.
-- AI-assisted Chinese glosses when the dictionary and installed KOReader dictionary do not provide Chinese.
+- AI-assisted Chinese glosses when the original dictionary has no Chinese translation; an installed KOReader gloss is passed as extra context.
 - Local caching of AI word translations in the existing IndexedDB database.
 
-The default model is \`gpt-6-luna\`, selected for low-cost, bounded tasks. You can change \`OPENAI_MODEL\` in \`wrangler.toml\` to another supported Responses API model after evaluating quality. The current source uses Structured Outputs and validates cloze structure before returning it.
+The default model is `gpt-6-luna`, selected for low-cost, bounded tasks. You can change `OPENAI_MODEL` in `wrangler.toml` to another supported Responses API model after evaluating quality. The current source uses Structured Outputs and validates cloze structure before returning it.
 
 ## Deploy the Worker
 
 This step requires the site owner to use their own Cloudflare account and OpenAI API account. It is intentionally not performed by the repository code.
 
 1. Install Node.js and Wrangler, then sign in to Cloudflare:
-   \`npm install -g wrangler\`
-   \`wrangler login\`
-2. From this directory, set the two secrets. Generate a random access token with at least 32 random bytes; use the same token in Lexi's Settings:
-   \`npx wrangler secret put OPENAI_API_KEY\`
-   \`npx wrangler secret put LEXI_ACCESS_TOKEN\`
-3. Deploy:
-   \`npx wrangler deploy\`
-4. Copy the resulting Worker URL (for example, \`https://lexi-ai.<your-subdomain>.workers.dev\`).
+   `npm install -g wrangler@latest`
+   `wrangler login`
+2. Enter the Worker directory:
+   `cd ai-worker`
+3. Set the two secrets. Generate an access token with at least 32 random bytes (for example, `openssl rand -hex 32` on macOS/Linux). Use the same token in Lexi's Settings:
+   `wrangler secret put OPENAI_API_KEY`
+   `wrangler secret put LEXI_ACCESS_TOKEN`
+4. Deploy:
+   `wrangler deploy`
+4. Copy the resulting Worker URL (for example, `https://lexi-ai.<your-subdomain>.workers.dev`).
 5. In Lexi, open **設定 → AI 英文助理**, enter the Worker URL and the same access token, save, then test the connection.
 
 Do not commit API keys or access tokens to Git. Do not paste them into source files, issues, or pull requests.
