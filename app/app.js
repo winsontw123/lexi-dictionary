@@ -719,7 +719,7 @@ function bindEvents() {
   document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!quickBackdrop.hidden)quickBackdrop.hidden=true;else if(drawer.classList.contains("open"))closeDrawer();else if(state.activeView!=="search")goBack();}});
   quickBackdrop.addEventListener("click",event=>{if(event.target===quickBackdrop)quickBackdrop.hidden=true;});
   $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;$("#searchInput").value=value;doSearch(value);});
-  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
+  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個有中文提示的單字。")});
   $("#quizExit").addEventListener("click",()=>switchView("quiz"));
   $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
   $("#quizCollection").addEventListener("change",()=>{renderCategorySelectors();updateQuizPoolInfo();});
