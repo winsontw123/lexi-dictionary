@@ -9,4 +9,7 @@ const m=matchKoReaderToApi([{pos:"v",definition:"give up with the intent of neve
 assert.equal(m[0].status,"exact");assert.equal(m[1].status,"candidate-only");assert.equal(m[1].confidence,0);assert.equal(m[2].apiMatches.length,0);
 assert.equal(normalizeDefinition("Leave—behind!"),"leave behind");
 let calls=0;const capture=await captureDictionaryWords(["abandon","approach"],{delayMs:0,maxRetries:0,fetchImpl:async url=>{calls++;return{status:200,ok:true,json:async()=>({word:url.split("/").pop().split("?")[0],entries:[]})}}});
-assert.equal(calls,2);assert.equal(capture.results[0].httpStatus,200);console.log("PASS: nested senses, Chinese translation filtering, exact-only linking, mock capture");
+assert.equal(calls,2);assert.equal(capture.results[0].httpStatus,200);assert.equal(capture.results[0].ok,true);
+const invalid=await captureDictionaryWords(["broken"],{delayMs:0,maxRetries:0,fetchImpl:async()=>({status:200,ok:true,json:async()=>{throw Error("bad json")}})});
+assert.equal(invalid.results[0].ok,false);assert.match(invalid.results[0].error,/Invalid JSON/);
+console.log("PASS: nested senses, Chinese translation filtering, exact-only linking, mock capture, invalid JSON handling");
