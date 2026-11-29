@@ -23,6 +23,9 @@ export function saveAIConfig({ endpoint, token }) {
     if (url.username || url.password || url.search || url.hash) {
       throw new Error("AI 服務網址不可包含帳號、密碼、查詢參數或片段。");
     }
+    if (url.pathname !== "/") {
+      throw new Error("請輸入 Worker 根網址，不要在網址後面加上路徑。");
+    }
     localStorage.setItem(ENDPOINT_KEY, normalized);
   } else {
     localStorage.removeItem(ENDPOINT_KEY);
