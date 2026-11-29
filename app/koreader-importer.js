@@ -1,5 +1,9 @@
 const utf8 = new TextDecoder("utf-8");
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"\']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"' : "&quot;", [String.fromCharCode(39)]: "&#39;" })[character]);
+}
+
 export function parseStarDictIfo(text) {
   const result = {};
   for (const line of String(text || "").split(/\r?\n/)) {
