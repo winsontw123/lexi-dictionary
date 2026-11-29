@@ -134,6 +134,7 @@ function switchView(view, options = {}) {
   if (view === "library") renderLibrary();
   if (view === "practice") renderPractice();
   if (view === "quiz") updateQuizPoolInfo();
+  if (view === "ai") renderAIConversation();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function goBack() {
@@ -696,6 +697,12 @@ async function handleAction(button) {
     case "quiz-next": state.quizIndex++; state.quizAnswered = false; state.quizChoice = null; renderQuiz(); break;
     case "quiz-restart": startQuiz(); break;
     case "quiz-return": switchView("quiz"); break;
+    case "ai-explain-word": openAIForWord(word); break;
+    case "ai-cloze-answer": {
+      const qi=Number(button.dataset.qIndex),oi=Number(button.dataset.optionIndex);
+      if(state.aiClozeAnswers[qi]===undefined&&state.aiCloze?.questions?.[qi]?.options?.[oi]!==undefined){state.aiClozeAnswers[qi]=oi;renderAICloze();}
+      break;
+    }
   }
 }
 
@@ -885,6 +892,11 @@ function bindEvents() {
   });
   if (localStorage.getItem("lexi-theme") === "dark") document.body.classList.add("dark");
   $("#themeToggle").setAttribute("aria-label",document.body.classList.contains("dark")?"切換淺色模式":"切換深色模式");
+  $("#aiChatForm").addEventListener("submit",event=>{event.preventDefault();runAIAsk();});
+  $("#aiClozeGenerate").addEventListener("click",generateAICloze);
+  $("#aiSaveSettings").addEventListener("click",saveAISettings);
+  $("#aiTestConnection").addEventListener("click",checkAIConnection);
+  $("#aiClearConversation").addEventListener("click",()=>{state.aiConversation=[];state.aiContext="";renderAIConversation();});
   window.addEventListener("online", setConnectionStatus);
   window.addEventListener("offline", setConnectionStatus);
 }
@@ -898,6 +910,8 @@ async function registerServiceWorker() {
 async function init() {
   try {
     bindEvents();
+    loadAISettings();
+    renderAIConversation();
     try {
       state.db = await openDatabase();
       await loadState();
