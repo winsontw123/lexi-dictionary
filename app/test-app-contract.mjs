@@ -12,6 +12,12 @@ const queriedIds = new Set([...js.matchAll(/\$\("#([A-Za-z0-9_-]+)"/g)].map(matc
 const dynamicallyCreated = new Set(['wordNote']);
 const missing = [...queriedIds].filter(id => !ids.has(id) && !dynamicallyCreated.has(id));
 assert.deepEqual(missing, [], `App JS references missing HTML IDs: ${missing.join(', ')}`);
+assert.ok(js.includes('function renderEntry(entry)'), 'Dictionary entry renderer must be present');
+assert.ok(!js.includes('\\nePractice !== "quiz";'), 'Stray partial practice renderer fragment must not return');
+assert.ok(!js.includes('\\ngs || []).join(" · "))'), 'Stray partial IPA renderer fragment must not return');
+assert.ok(js.includes('event.preventDefault()'), 'Search form must prevent native page reload');
+assert.ok(js.includes('data-view'), 'Bottom navigation event delegation must be present');
+assert.ok(js.includes('themeToggle'), 'Theme toggle handler must be present');
 for (const required of ['searchForm','searchInput','detailPanel','libraryList','flashcardArea','quizArea','importFile','toast','koreaderImport','koreaderZip','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution','koreaderZip','koreaderImport','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution']) {
   assert.ok(ids.has(required), `Missing required app element: ${required}`);
 }
