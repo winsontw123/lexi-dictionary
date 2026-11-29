@@ -23,6 +23,14 @@ assert.ok(html.includes('id="quickLookupOpen"'), 'Floating quick lookup must be 
 assert.ok(html.includes('id="view-quiz"'), 'Quiz must have a dedicated view');
 assert.ok(html.includes('id="cardCategory"'), 'Flashcards must support category range selection');
 assert.ok(js.includes('highlightHeadword'), 'Queried headword must be highlighted in examples');
+assert.ok(html.includes('id="view-word-detail"'), 'Word details must use a dedicated full page');
+assert.ok(js.includes('document.querySelectorAll("[data-view]")'), 'All navigation links must update active state');
+assert.ok(js.includes('function goBack()'), 'Global back navigation must be available');
+assert.ok(html.includes('id="quizType"') && html.includes('value="cloze"'), 'Contextual cloze quiz mode must be available');
+assert.ok(js.includes('function getQuizPool(category, type)'), 'Quiz pool eligibility must be explicit');
+assert.ok(js.includes('data-select-word'), 'Bulk word selection must be available');
+assert.ok(js.includes('chineseTranslations?.[0]?.word'), 'Unspecified Chinese translations must be a usable fallback');
+assert.ok(css.includes('@keyframes lexi-view-in'), 'Page transitions must be animated');
 assert.ok(css.includes('.drawer.open'), 'Drawer interaction styles must be present');
 for (const required of ['searchForm','searchInput','detailPanel','libraryList','flashcardArea','quizArea','importFile','toast','koreaderImport','koreaderZip','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution','koreaderZip','koreaderImport','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution']) {
   assert.ok(ids.has(required), `Missing required app element: ${required}`);

@@ -17,6 +17,7 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
+      <button class="icon-button nav-back" id="navBack" aria-label="返回上一頁" hidden>←</button>
       <button class="icon-button menu-button" id="drawerOpen" aria-label="開啟導覽" aria-expanded="false">☰</button>
       <a class="brand" href="./" aria-label="Lexi 首頁"><span class="brand-mark">L</span><span>LEXI</span></a>
       <div class="top-actions">
@@ -37,8 +38,7 @@
           <input id="searchInput" type="search" placeholder="輸入英文單字" autocomplete="off" autocapitalize="none" spellcheck="false" required>
           <button class="primary-button" id="searchButton" type="submit">查詢</button>
         </form>
-        <div id="searchMessage" class="search-message" aria-live="polite"></div>
-        <section id="detailPanel" class="detail-panel" hidden></section>
+        <div id="searchHomeMessage" class="search-message" aria-live="polite"></div>
         <section class="recent-section" id="recentSection">
           <div class="section-heading"><div><p class="eyebrow">HISTORY</p><h2>最近查詢</h2></div><button class="text-button" id="clearRecent">清除</button></div>
           <div id="recentList" class="recent-list"><p class="muted small">尚無查詢紀錄。</p></div>
@@ -46,11 +46,23 @@
         <section class="source-note"><strong>資料說明</strong><p>英文詞義資料來自 FreeDictionaryAPI（Wiktionary）。中文翻譯只在來源有提供時顯示；沒有中文翻譯的詞義不會由程式猜測。你可以加入單字本後自行補充筆記。</p></section>
       </section>
 
+      <section class="view detail-view" id="view-word-detail">
+        <div class="detail-page-heading"><span class="eyebrow">WORD ENTRY</span><span class="muted small">單字詳情</span></div>
+        <div id="searchMessage" class="search-message" aria-live="polite"></div>
+        <section id="detailPanel" class="detail-panel" hidden></section>
+      </section>
+
       <section class="view" id="view-library">
         <div class="page-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1>單字本</h1><p class="muted" id="libraryCount">0 個單字</p></div><button class="primary-button" id="manualAdd">＋ 新增</button></div>
         <div class="library-toolbar">
           <select id="categoryFilter" class="select-control" aria-label="依分類篩選"><option value="all">全部分類</option></select>
-          <button class="secondary-button" id="createCategory">新增分類</button>
+          <button class="secondary-button" id="createCategory">建立分類</button>
+        </div>
+        <div class="selection-toolbar" id="selectionToolbar">
+          <label class="selection-all"><input type="checkbox" id="selectAllWords"> 全選</label>
+          <span id="selectedCount">已選 0 個</span>
+          <button class="text-button" id="clearSelection">取消選取</button>
+          <span class="selection-hint">選取單字後，按「建立分類」可將它們一起加入新分類</span>
         </div>
         <div class="data-toolbar">
           <button class="text-button" id="exportBackup">匯出備份</button>
@@ -73,6 +85,7 @@
         <section class="quiz-setup" id="quizSetup">
           <div class="setup-field"><label for="quizCategory">測驗範圍</label><select id="quizCategory" class="select-control"><option value="all">全部單字</option></select></div>
           <div class="setup-field"><label for="quizCount">題數</label><select id="quizCount" class="select-control"><option value="10">10 題</option><option value="20">20 題</option><option value="all">全部符合單字</option></select></div>
+          <div class="setup-field"><label for="quizType">測驗類型</label><select id="quizType" class="select-control"><option value="vocab">單字選擇</option><option value="cloze">文意選填</option></select></div>
           <div class="setup-field"><label for="quizDirection">作答方向</label><select id="quizDirection" class="select-control"><option value="en-zh">英文 → 中文</option><option value="zh-en">中文 → 英文</option></select></div>
           <p class="muted small" id="quizPoolInfo">正在整理可測驗單字…</p>
           <button class="primary-button quiz-start" id="quizStart" type="button">開始測驗</button>
@@ -80,7 +93,7 @@
       </section>
 
       <section class="view" id="view-quiz-run">
-        <div class="page-heading"><div><p class="eyebrow">QUIZ IN PROGRESS</p><h1>正在測驗</h1><p class="muted">專注回想，再選出最符合的答案。</p></div><button class="text-button" id="quizExit">結束測驗</button></div>
+        <div class="page-heading"><div><p class="eyebrow">QUIZ IN PROGRESS</p><h1>正在測驗</h1><p class="muted">專注回想，再選出最符合的答案。</p></div><button class="text-button" id="quizExit">返回設定</button></div>
         <div id="quizProgress" class="quiz-progress"></div>
         <div id="quizArea" class="quiz-area"></div>
       </section>
