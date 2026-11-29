@@ -649,7 +649,7 @@ async function openSavedWord(word) {
   switchView("word-detail");
   $("#searchInput").value=record.word;
   $("#searchMessage").textContent=record.payload?"":"正在載入單字資料⋯";
-  if(record.payload){renderDetail(record.payload,record.word,"cache");$("#searchMessage").textContent="";await attachKoReaderSupplement(record.word);return;}
+  if(record.payload){renderDetail(record.payload,record.word,"cache");$("#searchMessage").textContent="";await attachKoReaderSupplement(record.word);if(record.aiTranslation)renderAITranslationSupplement(record.aiTranslation);return;}
   await doSearch(record.word);
 }
 async function removeSaved(word){
