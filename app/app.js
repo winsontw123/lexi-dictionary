@@ -403,7 +403,7 @@ async function toggleSave(word){
     if(updated.collectionIds.length){await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}showToast('已從這本單字本移除');
   }else if(existing){const updated={...existing,machineGloss:existing.machineGloss||state.currentMachineGloss||'',aiTranslation:existing.aiTranslation||state.currentAITranslation||null,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
   }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',machineGloss:state.currentMachineGloss||'',aiTranslation:state.currentAITranslation||null,koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
-  renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);renderLibrary();renderPractice();
+  renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);if(state.currentAITranslation)renderAITranslationSupplement(state.currentAITranslation);renderLibrary();renderPractice();
 }
 
 async function saveNote(word) {
