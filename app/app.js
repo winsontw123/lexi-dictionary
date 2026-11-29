@@ -259,7 +259,7 @@ function renderEntry(entry) {
 }
 
 function isSaved(word) {
-  return state.words.some(item => item.key === normalizeWord(word));
+  return state.words.some(item => item.key === normalizeWord(word) && (item.collectionIds||[]).includes(state.activeCollectionId));
 }
 
 function renderDetail(payload, word, source, warning = "") {
@@ -317,6 +317,8 @@ async function doSearch(rawWord) {
   $("#detailPanel").hidden = true;
   try {
     const result = await fetchPayload(word);
+    const validEntries=(result.payload.entries||[]).filter(entry=>(!entry.language?.code||entry.language.code==="en")&&(entry.senses||[]).length>0);
+    if(!validEntries.length) throw new Error("找不到「"+word+"」的有效英文詞條。請確認拼字；沒有查到就不會顯示其他單字。");
     const existing = state.words.find(item => item.key === word);
     if (existing && !existing.payload) {
       const updated = { ...existing, payload: result.payload, updatedAt: Date.now() };
@@ -650,6 +652,23 @@ async function handleAction(button) {
     case "quiz-restart": startQuiz(); break;
     case "quiz-return": switchView("quiz"); break;
   }
+}
+
+let autocompleteTimer=null;
+async function fetchWordSuggestions(prefix){
+  const value=normalizeWord(prefix);if(!/^[a-z][a-z'-]*$/i.test(value))return [];
+  try{const response=await fetch('https://api.datamuse.com/words?sp='+encodeURIComponent(value)+'*&max=18');if(!response.ok)return [];const rows=await response.json();return rows.map(x=>x.word).filter(w=>w&&w.toLowerCase().startsWith(value)).slice(0,12);}catch{return [];}
+}
+function bindAutocomplete(){
+  const input=$('#searchInput'),list=$('#wordSuggestions');if(!input||!list)return;
+  input.addEventListener('input',()=>{clearTimeout(autocompleteTimer);const prefix=input.value.trim();if(!prefix){list.innerHTML='';return;}autocompleteTimer=setTimeout(async()=>{const words=await fetchWordSuggestions(prefix);if(input.value.trim()!==prefix)return;list.innerHTML=words.map(w=>'<option value="'+escapeHtml(w)+'"></option>').join('');},220);});
+}
+function bindSelectionTranslation(){
+  const popup=$('#selectionTranslate'),button=$('#selectionTranslateButton');let last='';
+  document.addEventListener('selectionchange',()=>{setTimeout(()=>{const selected=window.getSelection()?.toString().trim()||'';if(!selected||selected.length>45||!/^[A-Za-z][A-Za-z' -]*$/.test(selected)||state.activeView==='search'&&selected.length===0){popup.hidden=true;return;}const range=window.getSelection().rangeCount?window.getSelection().getRangeAt(0):null;if(!range){popup.hidden=true;return;}last=selected;const rect=range.getBoundingClientRect();popup.style.left=Math.max(8,Math.min(window.innerWidth-150,rect.left+rect.width/2-70))+'px';popup.style.top=Math.max(8,rect.top-46)+'px';popup.hidden=false;},180);});
+  button.addEventListener('mousedown',event=>event.preventDefault());
+  button.addEventListener('click',()=>{const word=last;popup.hidden=true;if(word){$('#searchInput').value=word;doSearch(word);}});
+  document.addEventListener('scroll',()=>{popup.hidden=true;},{passive:true});
 }
 
 function bindEvents() {
