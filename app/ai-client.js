@@ -82,6 +82,6 @@ export async function callLexiAI(task, payload = {}) {
 
 export async function testLexiAI() {
   const data = await request("/health", { method: "GET" });
-  if (!data.ok) throw new Error("AI 服務尚未完成設定。");
+  if (!data.ok || !data.configured) throw new Error("Worker 已連線，但尚未設定 OpenAI API 金鑰。");
   return data;
 }
