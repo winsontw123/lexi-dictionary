@@ -1,4 +1,4 @@
-const CACHE_NAME = "lexi-app-shell-v11";
+const CACHE_NAME = "lexi-app-shell-v12";
 const SHELL = [
   "./index.html",
   "./styles.css",
