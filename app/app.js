@@ -160,7 +160,7 @@ async function fetchPayload(word) {
 function translationHtml(sense) {
   const translations = (sense.translations || []).map(classifyChineseTranslation).filter(Boolean);
   const groups = [
-    ["普通話", translations.filter(item => item.languageFamily === "mandarin")],
+    ["華語", translations.filter(item => item.languageFamily === "mandarin")],
     ["粵語", translations.filter(item => item.languageFamily === "cantonese")],
     ["中文（語言／字體未標明）", translations.filter(item => item.languageFamily === "chinese-unspecified")]
   ];
