@@ -892,6 +892,7 @@ function bindEvents() {
   });
   if (localStorage.getItem("lexi-theme") === "dark") document.body.classList.add("dark");
   $("#themeToggle").setAttribute("aria-label",document.body.classList.contains("dark")?"切換淺色模式":"切換深色模式");
+  $("#openAICloze").addEventListener("click",()=>switchView("ai"));
   $("#aiChatForm").addEventListener("submit",event=>{event.preventDefault();runAIAsk();});
   $("#aiClozeGenerate").addEventListener("click",generateAICloze);
   $("#aiSaveSettings").addEventListener("click",saveAISettings);
