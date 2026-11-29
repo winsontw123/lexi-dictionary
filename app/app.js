@@ -301,6 +301,7 @@ function renderDetail(payload, word, source, warning = "") {
       <textarea id="wordNote" class="note-editor" placeholder="可補充你想記住的中文意思、搭配詞或自己的例句。">${escapeHtml(saved?.note || "")}</textarea>
       <div class="detail-actions"><button class="secondary-button" data-action="save-note" data-word="${escapeHtml(word)}">儲存筆記</button></div>
     </details>
+    ${saved?.machineGloss ? `<p class="machine-gloss-inline muted small">機器翻譯參考：${escapeHtml(saved.machineGloss)}（僅供理解，不等同詞典釋義）</p>` : ""}
     <details class="detail-disclosure"><summary>進階詞義、例句與同義詞</summary>${advanced}${formsHtml}</details>
     <details class="detail-disclosure"><summary>資料來源與授權</summary><p class="attribution">資料來源：<a class="plain-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">Wiktionary 原始詞條 ↗</a>${license.name ? ` · 授權：${escapeHtml(license.name)}${license.url ? `（<a class="plain-link" href="${escapeHtml(license.url)}" target="_blank" rel="noopener">授權說明</a>）` : ""}` : ""}。詞義與翻譯依來源提供情況而異。</p></details>
   `;
@@ -320,6 +321,7 @@ async function attachMachineTranslation(word,payload){
 async function doSearch(rawWord) {
   const word = normalizeWord(rawWord);
   state.currentMachineGloss = "";
+  state.currentKoReaderGloss = "";
   if (!word || !/^[a-z][a-z' -]*$/i.test(word)) {
     $("#searchHomeMessage").textContent = "請輸入英文字母組成的單字或片語。";
     return;
@@ -609,6 +611,8 @@ function speakWord(word) {
 async function openSavedWord(word) {
   const record=state.words.find(item=>item.key===normalizeWord(word));
   if(!record)return;
+  state.currentKoReaderGloss=record.koreaderGloss||"";
+  state.currentMachineGloss=record.machineGloss||"";
   switchView("word-detail");
   $("#searchInput").value=record.word;
   $("#searchMessage").textContent=record.payload?"":"正在載入單字資料⋯";
