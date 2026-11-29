@@ -9,7 +9,7 @@ Lexi's AI features use a small Cloudflare Worker as a private gateway to the Ope
 - AI-assisted Chinese glosses when the original dictionary has no Chinese translation; an installed KOReader gloss is passed as extra context.
 - Local caching of AI word translations in the existing IndexedDB database.
 
-The default model is `gpt-6-luna`, selected for low-cost, bounded tasks. You can change `OPENAI_MODEL` in `wrangler.toml` to another supported Responses API model after evaluating quality. The current source uses Structured Outputs and validates cloze structure before returning it.
+Lexi routes routine explanations and word translations to `gpt-6-luna` for low cost, while grammar analysis, sentence analysis, and cloze generation use `gpt-6.2-sol` for stronger reasoning. Both model IDs can be changed in `wrangler.toml`. The current source uses Structured Outputs and validates cloze structure before returning it.
 
 ## Deploy the Worker
 
@@ -38,7 +38,7 @@ Do not commit API keys or access tokens to Git. Do not paste them into source fi
 - Cloudflare's approximate rate limiter is set to 8 weighted units per 60 seconds; cloze generation consumes 3 units.
 - Model output is capped per task.
 - OpenAI API charges are separate from a ChatGPT subscription. Set an API project budget/usage alert before enabling the service.
-- Current GPT-6 Luna text pricing is **US$0.10 / 1M input tokens** and **US$0.50 / 1M output tokens**. As a rough example, 1,000 input + 500 output tokens costs about **US$0.00035**; 100 requests of that size cost about **US$0.035**. A longer cloze request using 2,000 input + 3,000 output tokens costs about **US$0.0017**. Actual usage varies by prompt, reasoning, and response length.
+- Current GPT-6 Luna text pricing is **US$0.10 / 1M input tokens** and **US$0.50 / 1M output tokens**. GPT-6.2 Sol is **US$2 / 1M input tokens** and **US$10 / 1M output tokens**. As a rough example, a routine Luna request using 1,000 input + 500 output tokens costs about **US$0.00035**. A deeper Sol cloze request using 2,000 input + 3,000 output tokens costs about **US$0.034**. Actual usage varies by prompt, reasoning, and response length.
 - Cloudflare Workers Free currently includes up to 100,000 requests per day, subject to Cloudflare's current limits.
 - Rate limits are approximate and local to Cloudflare locations, not a strict global spending cap. Provider-side usage controls remain important.
 
