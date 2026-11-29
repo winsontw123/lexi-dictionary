@@ -17,6 +17,7 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
+      <button class="icon-button menu-button" id="drawerOpen" aria-label="開啟導覽" aria-expanded="false">☰</button>
       <a class="brand" href="./" aria-label="Lexi 首頁"><span class="brand-mark">L</span><span>LEXI</span></a>
       <div class="top-actions">
         <span id="connectionStatus" class="connection"><i></i><span>啟動中</span></span>
@@ -60,42 +61,59 @@
       </section>
 
       <section class="view" id="view-practice">
-        <div class="page-heading"><div><p class="eyebrow">ACTIVE RECALL</p><h1>練習</h1><p class="muted">使用已收藏的單字進行回想與測驗。</p></div></div>
-        <div class="practice-tabs"><button class="tab-button active" data-practice="cards">單字卡</button><button class="tab-button" data-practice="quiz">選擇測驗</button></div>
+        <div class="page-heading"><div><p class="eyebrow">ACTIVE RECALL</p><h1>練習</h1><p class="muted">使用已收藏的單字進行主動回想。</p></div></div>
         <section id="cardsPanel" class="practice-panel">
-          <div class="row-between"><span class="eyebrow">FLASHCARDS</span><span class="muted small" id="cardProgress">0 / 0</span></div>
+          <div class="flashcard-toolbar"><div><span class="eyebrow">FLASHCARDS</span><p class="muted small">選擇範圍後開始複習</p></div><select id="cardCategory" class="select-control" aria-label="閃卡範圍"><option value="all">全部單字</option></select><span class="muted small" id="cardProgress">0 / 0</span></div>
           <div id="flashcardArea" class="flashcard-area"><div class="empty-state">先在單字本加入一些單字。</div></div>
         </section>
-        <section id="quizPanel" class="practice-panel" hidden>
-          <div class="row-between"><span class="eyebrow">QUICK QUIZ</span><span class="muted small" id="quizProgress"></span></div>
-          <div id="quizArea" class="quiz-area"><div class="empty-state">至少需要 2 個有中文提示的單字才能開始測驗。</div></div>
+      </section>
+
+      <section class="view" id="view-quiz">
+        <div class="page-heading"><div><p class="eyebrow">RETRIEVAL PRACTICE</p><h1>選擇測驗</h1><p class="muted">依照自己的單字本範圍進行測驗。</p></div></div>
+        <section class="quiz-setup" id="quizSetup">
+          <div class="setup-field"><label for="quizCategory">測驗範圍</label><select id="quizCategory" class="select-control"><option value="all">全部單字</option></select></div>
+          <div class="setup-field"><label for="quizCount">題數</label><select id="quizCount" class="select-control"><option value="10">10 題</option><option value="20">20 題</option><option value="all">全部符合單字</option></select></div>
+          <div class="setup-field"><label for="quizDirection">作答方向</label><select id="quizDirection" class="select-control"><option value="en-zh">英文 → 中文</option><option value="zh-en">中文 → 英文</option></select></div>
+          <p class="muted small" id="quizPoolInfo">正在整理可測驗單字…</p>
+          <button class="primary-button quiz-start" id="quizStart" type="button">開始測驗</button>
+        </section>
+        <section id="quizRun" class="quiz-run" hidden>
+          <div class="row-between"><span class="eyebrow">QUIZ IN PROGRESS</span><button class="text-button" id="quizExit">結束測驗</button></div>
+          <div id="quizProgress" class="quiz-progress"></div>
+          <div id="quizArea" class="quiz-area"></div>
         </section>
       </section>
 
       <section class="view" id="view-settings">
         <div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>設定</h1><p class="muted">資料保存在目前裝置的瀏覽器中。</p></div></div>
         <article class="settings-card"><h2>資料備份</h2><p class="muted">單字本、分類、個人筆記可匯出成 JSON。建議定期備份；清除 Safari 網站資料可能會移除本機資料。</p><div class="button-row"><button class="secondary-button" id="settingsExport">匯出備份</button><button class="secondary-button" id="settingsImport">匯入備份</button></div></article>
-        <article class="settings-card"><h2>英漢詞庫</h2><p class="muted">匯入原始 KOReader en-zh.zip（約 15 MB）。Lexi 會在此裝置解壓並建立本機索引，請預留約 100 MB 儲存空間。安裝後可用本機詞庫查詢中英對照；它不會覆蓋 FreeDictionaryAPI 的英文詞義。來源有繁體／簡體混用，Lexi 保留原文。</p><div class="button-row"><button class="secondary-button" id="koreaderImport">匯入 KOReader en-zh.zip</button><input id="koreaderZip" type="file" accept=".zip,application/zip" hidden></div><div id="koreaderProgress" class="koreader-progress" hidden><progress id="koreaderProgressBar" max="100" value="0"></progress></div><p id="koreaderStatus" class="muted small" aria-live="polite">尚未安裝英漢詞庫。</p><details class="license-details"><summary>查看來源與授權聲明</summary><pre id="koreaderAttribution">來源：KOReader dictionaries en-zh。匯入後會保留原始 ATTRIBUTION 與 LICENSE。</pre></details></article>
+        <article class="settings-card" id="koreaderSettings"><h2>英漢詞庫</h2><p class="muted">匯入原始 KOReader en-zh.zip（約 15 MB）。Lexi 會在此裝置解壓並建立本機索引，請預留約 100 MB 儲存空間。安裝後可用本機詞庫查詢中英對照；它不會覆蓋 FreeDictionaryAPI 的英文詞義。來源有繁體／簡體混用，Lexi 保留原文。</p><div class="button-row"><button class="secondary-button" id="koreaderImport">匯入 KOReader en-zh.zip</button><input id="koreaderZip" type="file" accept=".zip,application/zip" hidden></div><div id="koreaderProgress" class="koreader-progress" hidden><progress id="koreaderProgressBar" max="100" value="0"></progress></div><p id="koreaderStatus" class="muted small" aria-live="polite">尚未安裝英漢詞庫。</p><details class="license-details"><summary>查看來源與授權聲明</summary><pre id="koreaderAttribution">來源：KOReader dictionaries en-zh。匯入後會保留原始 ATTRIBUTION 與 LICENSE。</pre></details></article>
         <article class="settings-card"><h2>發音</h2><p class="muted">使用 iPhone / 瀏覽器提供的英文系統語音，不是字典原生錄音。預設優先選用英式英文語音。</p></article>
-        <article class="settings-card" id="koreaderSettings">
-          <h2>KOReader 英漢詞庫</h2>
-          <p class="muted">匯入你持有的原始 en-zh.zip。詞庫會在本機解壓與建立索引，不會上傳；建議預留至少 100 MB 空間。匯入完成後，查詢結果會顯示本機中文補充。</p>
-          <div class="button-row"><button class="secondary-button" id="koreaderImport" type="button">選擇 en-zh.zip</button><input id="koreaderZip" type="file" accept=".zip,application/zip" hidden></div>
-          <div id="koreaderStatus" class="koreader-status" aria-live="polite">正在檢查本機詞庫…</div>
-          <div id="koreaderProgress" class="koreader-progress" hidden><progress id="koreaderProgressBar" max="100" value="0"></progress></div>
-          <p id="koreaderAttribution" class="koreader-attribution-note"></p>
-        </article>
         <article class="settings-card"><h2>資料來源與授權</h2><p class="muted">FreeDictionaryAPI 的詞條來源資訊會隨查詢結果保留。相關 Wiktionary 衍生內容依 CC BY-SA 4.0 授權；查看詞條時可開啟原始來源頁。</p><a class="plain-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0 授權說明 ↗</a></article>
         <p class="version-note">LEXI · DATA LAYER 0.9 · PERSONAL BETA</p>
       </section>
     </main>
 
-    <nav class="bottom-nav" aria-label="主要導覽">
-      <button class="nav-button active" data-view="search"><span class="nav-icon">⌕</span><span>查詢</span></button>
-      <button class="nav-button" data-view="library"><span class="nav-icon">▤</span><span>單字本</span></button>
-      <button class="nav-button" data-view="practice"><span class="nav-icon">◇</span><span>練習</span></button>
-      <button class="nav-button" data-view="settings"><span class="nav-icon">⚙</span><span>設定</span></button>
-    </nav>
+    <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+    <aside class="drawer" id="appDrawer" aria-label="主要導覽" aria-hidden="true">
+      <div class="drawer-head"><span class="eyebrow">LEXI WORKSPACE</span><button class="icon-button" id="drawerClose" aria-label="關閉導覽">×</button></div>
+      <nav class="drawer-nav">
+        <button class="drawer-link active" data-view="search"><span>⌕</span><span><strong>查詢</strong><small>Search words</small></span></button>
+        <button class="drawer-link" data-view="library"><span>▤</span><span><strong>單字本</strong><small>Your collection</small></span></button>
+        <button class="drawer-link" data-view="practice"><span>◇</span><span><strong>閃卡練習</strong><small>Flashcards</small></span></button>
+        <button class="drawer-link" data-view="quiz"><span>✓</span><span><strong>選擇測驗</strong><small>Quiz</small></span></button>
+        <button class="drawer-link" data-view="settings"><span>⚙</span><span><strong>設定</strong><small>Preferences</small></span></button>
+      </nav>
+      <div class="drawer-foot">LEXI · PERSONAL VOCABULARY WORKSPACE</div>
+    </aside>
+  </div>
+  <button class="quick-lookup-trigger" id="quickLookupOpen" aria-label="快速查詢" title="快速查詢">⌕</button>
+  <div class="quick-lookup-backdrop" id="quickLookupBackdrop" hidden>
+    <section class="quick-lookup" role="dialog" aria-modal="true" aria-labelledby="quickLookupTitle">
+      <div class="quick-lookup-head"><div><p class="eyebrow">QUICK LOOKUP</p><h2 id="quickLookupTitle">快速查詢</h2></div><button class="icon-button" id="quickLookupClose" aria-label="關閉">×</button></div>
+      <form id="quickLookupForm" class="search-form"><span class="search-symbol">⌕</span><input id="quickLookupInput" type="search" placeholder="輸入英文單字" autocomplete="off" autocapitalize="none" spellcheck="false" required><button class="primary-button" type="submit">查詢</button></form>
+      <p class="muted small">查詢結果會開啟在主畫面的詞條頁。</p>
+    </section>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

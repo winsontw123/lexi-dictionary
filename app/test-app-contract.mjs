@@ -18,6 +18,12 @@ assert.ok(!js.includes('gs || []).join(" · "))'), 'Stray partial IPA renderer f
 assert.ok(js.includes('event.preventDefault()'), 'Search form must prevent native page reload');
 assert.ok(js.includes('data-view'), 'Bottom navigation event delegation must be present');
 assert.ok(js.includes('themeToggle'), 'Theme toggle handler must be present');
+assert.ok(html.includes('id="appDrawer"'), 'Lexi 0.6 drawer navigation must be present');
+assert.ok(html.includes('id="quickLookupOpen"'), 'Floating quick lookup must be present');
+assert.ok(html.includes('id="view-quiz"'), 'Quiz must have a dedicated view');
+assert.ok(html.includes('id="cardCategory"'), 'Flashcards must support category range selection');
+assert.ok(js.includes('highlightHeadword'), 'Queried headword must be highlighted in examples');
+assert.ok(css.includes('.drawer.open'), 'Drawer interaction styles must be present');
 for (const required of ['searchForm','searchInput','detailPanel','libraryList','flashcardArea','quizArea','importFile','toast','koreaderImport','koreaderZip','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution','koreaderZip','koreaderImport','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution']) {
   assert.ok(ids.has(required), `Missing required app element: ${required}`);
 }

@@ -19,6 +19,7 @@ const state = {
   recent: [],
   activeView: "search",
   activePractice: "cards",
+  quizDirection: "en-zh",
   currentWord: "",
   currentPayload: null,
   currentKoReaderGloss: "",
@@ -98,6 +99,9 @@ async function loadState() {
   renderLibrary();
   renderRecent();
   renderPractice();
+  const quizCategory=$("#quizCategory"); if(quizCategory){const selected=quizCategory.value||"all";quizCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;quizCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";}
+  const cardCategory=$("#cardCategory"); if(cardCategory){const selected=cardCategory.value||"all";cardCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;cardCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";}
+  updateQuizPoolInfo();
 }
 
 function setConnectionStatus() {
@@ -111,7 +115,7 @@ function setConnectionStatus() {
 function switchView(view) {
   state.activeView = view;
   $$(".view").forEach(section => section.classList.toggle("active", section.id === `view-${view}`));
-  $$(".nav-button").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  $$("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   if (view === "library") renderLibrary();
   if (view === "practice") renderPractice();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -196,10 +200,17 @@ function translationHtml(sense) {
   ).join("");
 }
 
+function highlightHeadword(example) {
+  const escaped = escapeHtml(example);
+  const word = String(state.currentWord || "");
+  if (!word) return escaped;
+  return escaped.replace(new RegExp(`(^|[^A-Za-z])(${word})(?=$|[^A-Za-z])`, "gi"), '$1<mark class="example-word">$2</mark>');
+}
+
 function renderSense(sense, index, depth = 0) {
   const tags = (sense.tags || []).map(tag => `<span class="mini-tag">${escapeHtml(tag)}</span>`).join("");
   const examples = (sense.examples || []).slice(0, 3).map(example =>
-    `<div class="example-block"><span class="example-label">EXAMPLE</span>${escapeHtml(example)}</div>`
+    `<div class="example-block"><span class="example-label">EXAMPLE</span>${highlightHeadword(example)}</div>`
   ).join("");
   const synonyms = (sense.synonyms || []).slice(0, 8);
   const synonymHtml = synonyms.length
@@ -216,7 +227,7 @@ function renderEntry(entry) {
   const forms = extractUsableForms(entry.forms).slice(0, 14);
   const formHtml = forms.length ? `<div class="entry-meta"><h3>詞形</h3><div class="meta-items">${forms.map(form => `<span class="meta-chip">${escapeHtml(form.word)}${form.tags?.length ? ` · ${escapeHtml(form.tags.join(", "))}` : ""}</span>`).join("")}</div></div>` : "";
   const senses = (entry.senses || []).map((sense, index) => renderSense(sense, index + 1)).join("");
-  return `<section class="sense-group"><div class="pos-heading"><span class="pos-tag">${escapeHtml(entry.partOfSpeech || "詞性未標明")}</span><span class="sense-count">${(entry.senses || []).length} 個主要詞義</span></div>${ipaHtml ? `<div class="detail-sub">${ipaHtml}</div>` : ""}${senses || '<p class="muted small">來源沒有提供詞義。</p>'}${formHtml}</section>`;
+  return `<section class="sense-group"><div class="pos-heading"><span class="pos-tag">${escapeHtml(entry.partOfSpeech || "詞性未標明")}</span><span class="sense-count">${(entry.senses || []).length} 個主要詞義</span></div>${senses || '<p class="muted small">來源沒有提供詞義。</p>'}${formHtml}</section>`;
 }
 
 function isSaved(word) {
@@ -241,7 +252,7 @@ function renderDetail(payload, word, source, warning = "") {
   const sourceStatus = source === "cache" ? "本機快取" : source === "stale-cache" ? "離線／舊快取" : source === "local" ? "本機英漢詞庫" : "線上資料";
   panel.hidden = false;
   panel.innerHTML = `
-    <div class="detail-header"><div><h2 class="detail-word">${escapeHtml(word)}</h2><div class="detail-sub"><span class="detail-source">${sourceStatus}</span>${allIpa.length ? `<span class="ipa-chip">${allIpa.length} 組音標</span>` : ""}</div></div><button class="tiny-button" data-action="speak" data-word="${escapeHtml(word)}">▶ 發音</button></div>
+    <div class="detail-header"><div><h2 class="detail-word">${escapeHtml(word)}</h2><div class="detail-sub">${allIpa.slice(0,3).map(item=>`<span class="ipa-chip">/${escapeHtml(item.value)}/</span>`).join("")}<span class="detail-source">${sourceStatus}</span></div></div><button class="pronunciation-button" data-action="speak" data-word="${escapeHtml(word)}" aria-label="播放發音">▶</button></div>
     ${warning ? `<p class="search-message">${escapeHtml(warning)}；目前顯示先前快取資料。</p>` : ""}
     <div class="detail-actions"><button class="primary-button" data-action="toggle-save" data-word="${escapeHtml(word)}">${saved ? "已加入單字本" : "加入單字本"}</button><button class="secondary-button" data-action="go-library">查看單字本</button></div>
     <label class="eyebrow" for="wordNote">我的筆記／中文補充</label><textarea id="wordNote" class="note-editor" placeholder="可自行補充常用中文意思、搭配詞或例句。">${escapeHtml(saved?.note || "")}</textarea><div class="detail-actions"><button class="secondary-button" data-action="save-note" data-word="${escapeHtml(word)}">儲存筆記</button></div>
@@ -339,6 +350,13 @@ function getMandarinGloss(record) {
   return "";
 }
 
+function updateQuizPoolInfo() {
+  const category=$("#quizCategory")?.value||"all";
+  const direction=$("#quizDirection")?.value||"en-zh";
+  const eligible=state.words.filter(record=>(category==="all"||(record.categories||[]).includes(category))&&!!getMandarinGloss(record));
+  const info=$("#quizPoolInfo");if(info)info.textContent=`目前有 ${eligible.length} 個可測驗單字；至少需要 2 個。`;
+  const start=$("#quizStart");if(start)start.disabled=eligible.length<2;
+}
 function renderLibrary() {
   $("#libraryCount").textContent = `${state.words.length} 個單字`;
   const filter = $("#categoryFilter");
@@ -346,6 +364,11 @@ function renderLibrary() {
   filter.innerHTML = `<option value="all">全部分類</option>${state.categories.map(category => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;
   filter.value = state.categories.some(item => item.id === selected) ? selected : "all";
   const words = state.words.filter(item => filter.value === "all" || (item.categories || []).includes(filter.value));
+  for (const id of ["cardCategory","quizCategory"]) {
+    const select=$("#"+id);
+    if(select){const current=select.value||"all";select.innerHTML=`<option value="all">全部單字</option>${state.categories.map(category=>`<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;select.value=state.categories.some(category=>category.id===current)?current:"all";}
+  }
+  updateQuizPoolInfo();
   const list = $("#libraryList");
   if (!words.length) {
     list.innerHTML = '<div class="empty-state">單字本目前是空的。查詢單字後，按下「加入單字本」即可收藏。</div>';
@@ -459,7 +482,8 @@ async function importBackup(file) {
 }
 
 function practiceRecords() {
-  return [...state.words].sort((a, b) => (a.word || "").localeCompare(b.word || ""));
+  const category=$("#cardCategory")?.value||"all";
+  return [...state.words].filter(record=>category==="all"||(record.categories||[]).includes(category)).sort((a,b)=>(a.word||"").localeCompare(b.word||""));
 }
 
 function renderCard() {
@@ -473,11 +497,20 @@ function renderCard() {
   state.cardIndex = state.cardIndex % records.length;
   const record = records[state.cardIndex];
   const gloss = getMandarinGloss(record);
-  area.innerHTML = `<div class="flashcard"><span class="eyebrow">${state.cardRevealed ? "ANSWER" : "RECALL"}</span><div class="flashcard-word">${escapeHtml(record.word)}</div>${state.cardRevealed ? `<div class="flashcard-answer">${escapeHtml(gloss || "尚未補充中文意思")}</div><span class="flashcard-hint">${escapeHtml(record.note ? "個人筆記" : "來源翻譯／尚無翻譯")}</span>` : '<span class="flashcard-hint">先回想中文意思，再翻開答案</span>'}</div><div class="flashcard-controls"><button class="secondary-button" data-action="card-prev">上一張</button><button class="primary-button" data-action="card-reveal">${state.cardRevealed ? "隱藏答案" : "翻開答案"}</button><button class="secondary-button" data-action="card-next">下一張</button></div><div class="flashcard-controls"><button class="tiny-button" data-action="card-level" data-level="learning">標記：學習中</button><button class="tiny-button" data-action="card-level" data-level="known">標記：熟悉</button></div>`;
+  area.innerHTML = `<button class="flashcard ${state.cardRevealed ? "revealed" : ""}" data-action="card-reveal" aria-label="翻轉單字卡"><span class="eyebrow">${state.cardRevealed ? "ANSWER" : "RECALL"}</span><div class="flashcard-word">${escapeHtml(record.word)}</div>${state.cardRevealed ? `<div class="flashcard-answer">${escapeHtml(gloss || "尚未補充中文意思")}</div><span class="flashcard-hint">${escapeHtml(record.note ? "個人筆記" : "來源翻譯／尚無翻譯")}</span>` : '<span class="flashcard-hint">先回想中文意思，再翻開答案</span>'}</button><div class="flashcard-controls"><button class="secondary-button" data-action="card-prev">上一張</button><button class="primary-button" data-action="card-reveal">${state.cardRevealed ? "隱藏答案" : "翻開答案"}</button><button class="secondary-button" data-action="card-next">下一張</button></div><div class="flashcard-controls"><button class="tiny-button" data-action="card-level" data-level="learning">標記：學習中</button><button class="tiny-button" data-action="card-level" data-level="known">標記：熟悉</button></div>`;
 }
 
 function startQuiz() {
-  const pool = practiceRecords().map(record => ({ record, gloss: getMandarinGloss(record) })).filter(item => item.gloss);
+  const category = $("#quizCategory")?.value || "all";
+  const direction = $("#quizDirection")?.value || "en-zh";
+  state.quizDirection = direction;
+  let pool = [...state.words].filter(record => category === "all" || (record.categories || []).includes(category))
+    .map(record => ({ record, gloss: getMandarinGloss(record) }))
+    .filter(item => direction === "en-zh" ? !!item.gloss : !!item.gloss);
+  pool = pool.sort(() => Math.random() - 0.5);
+  const countValue = $("#quizCount")?.value || "10";
+  const limit = countValue === "all" ? pool.length : Number(countValue);
+  pool = pool.slice(0, Math.max(1, limit));
   if (pool.length < 2) {
     state.quiz = [];
     renderQuiz();
@@ -510,30 +543,22 @@ function renderQuiz() {
   }
   const question = state.quiz[state.quizIndex];
   $("#quizProgress").textContent = `${state.quizIndex + 1} / ${state.quiz.length}`;
-  area.innerHTML = `<div class="quiz-question"><p class="eyebrow">請選出最符合的中文意思</p><div class="quiz-word">${escapeHtml(question.record.word)}</div>${question.options.map(option => {
+  const prompt = state.quizDirection === "zh-en" ? question.gloss : question.record.word;
+  const optionText = option => state.quizDirection === "zh-en" ? option.record.word : option.gloss;
+  area.innerHTML = `<div class="quiz-question"><p class="eyebrow">${state.quizDirection === "zh-en" ? "請選出對應的英文單字" : "請選出最符合的中文意思"}</p><div class="quiz-word">${escapeHtml(prompt)}</div>${question.options.map(option => {
     const isCorrect = option.record.key === question.correctKey;
     const className = state.quizAnswered && isCorrect ? "correct" : state.quizAnswered && option.record.key === state.quizChoice ? "wrong" : "";
-    return `<button class="quiz-option ${className}" data-action="quiz-answer" data-key="${escapeHtml(option.record.key)}" ${state.quizAnswered ? "disabled" : ""}>${escapeHtml(option.gloss)}</button>`;
-  }).join("")}${state.quizAnswered ? `<p class="search-message">${state.quizChoice === question.correctKey ? "答對了。" : `正確答案：${escapeHtml(question.gloss)}`}</p><button class="primary-button" data-action="quiz-next">${state.quizIndex === state.quiz.length - 1 ? "查看結果" : "下一題"}</button>` : ""}</div>`;
+    return `<button class="quiz-option ${className}" data-action="quiz-answer" data-key="${escapeHtml(option.record.key)}" ${state.quizAnswered ? "disabled" : ""}>${escapeHtml(optionText(option))}</button>`;
+  }).join("")}${state.quizAnswered ? `<p class="search-message">${state.quizChoice === question.correctKey ? "答對了。" : `正確答案：${escapeHtml(state.quizDirection === "zh-en" ? question.record.word : question.gloss)}`}</p><button class="primary-button" data-action="quiz-next">${state.quizIndex === state.quiz.length - 1 ? "查看結果" : "下一題"}</button>` : ""}</div>`;
 }
 
 function renderPractice() {
-  $("#cardsPanel").hidden = state.activePractice !== "cards";
-  $("#quizPanel").hidden = state.activePractice !== "quiz";
-  $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === state.activePractice));
   renderCard();
-  if (state.activePractice === "quiz" && !state.quiz.length) startQuiz();
-  else renderQuiz();
 }
 
 function setPracticeTab(tab) {
   state.activePractice = tab;
-  if (tab === "quiz") startQuiz();
-  $("#cardsPanel").hidden = tab !== "cards";
-  $("#quizPanel").hidden = tab !== "quiz";
-  $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === tab));
   renderCard();
-  if (tab === "quiz") renderQuiz();
 }
 
 function speakWord(word) {
@@ -620,7 +645,23 @@ function bindEvents() {
     event.preventDefault();
     doSearch($("#searchInput").value);
   });
-  $$("[data-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
+  const drawer = $("#appDrawer"), backdrop = $("#drawerBackdrop");
+  const closeDrawer = () => { drawer.classList.remove("open"); backdrop.hidden = true; drawer.setAttribute("aria-hidden","true"); $("#drawerOpen").setAttribute("aria-expanded","false"); };
+  const openDrawer = () => { drawer.classList.add("open"); backdrop.hidden = false; drawer.setAttribute("aria-hidden","false"); $("#drawerOpen").setAttribute("aria-expanded","true"); };
+  $("#drawerOpen").addEventListener("click", openDrawer);
+  $("#drawerClose").addEventListener("click", closeDrawer);
+  backdrop.addEventListener("click", closeDrawer);
+  $$("[data-view]").forEach(button => button.addEventListener("click", () => { switchView(button.dataset.view); closeDrawer(); }));
+  const quickBackdrop=$("#quickLookupBackdrop");
+  $("#quickLookupOpen").addEventListener("click",()=>{quickBackdrop.hidden=false;$("#quickLookupInput").focus();});
+  $("#quickLookupClose").addEventListener("click",()=>{quickBackdrop.hidden=true;});
+  quickBackdrop.addEventListener("click",event=>{if(event.target===quickBackdrop)quickBackdrop.hidden=true;});
+  $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;switchView("search");$("#searchInput").value=value;doSearch(value);});
+  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){$("#quizSetup").hidden=true;$("#quizRun").hidden=false;}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
+  $("#quizExit").addEventListener("click",()=>{$("#quizRun").hidden=true;$("#quizSetup").hidden=false;});
+  $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
+  $("#quizCount").addEventListener("change",updateQuizPoolInfo);
+  $("#quizDirection").addEventListener("change",updateQuizPoolInfo);
   $$("[data-practice]").forEach(button => button.addEventListener("click", () => setPracticeTab(button.dataset.practice)));
   document.addEventListener("click", event => {
     const button = event.target.closest("[data-action]");
@@ -635,6 +676,7 @@ function bindEvents() {
   $("#manualAdd").addEventListener("click", () => manualAdd().catch(error => showToast(error.message)));
   $("#createCategory").addEventListener("click", () => createCategory().catch(error => showToast(error.message)));
   $("#categoryFilter").addEventListener("change", renderLibrary);
+  $("#cardCategory").addEventListener("change",()=>{state.cardIndex=0;state.cardRevealed=false;renderCard();});
   $("#libraryList").addEventListener("change", async event => {
     const select = event.target.closest("[data-word-category]");
     if (!select) return;
@@ -654,6 +696,9 @@ function bindEvents() {
   $("#importBackup").addEventListener("click", openImport);
   $("#settingsImport").addEventListener("click", openImport);
   $("#importFile").addEventListener("change", event => importBackup(event.target.files?.[0]));
+  const flashArea=$("#flashcardArea");let touchStartX=0;
+  flashArea.addEventListener("touchstart",event=>{touchStartX=event.changedTouches[0].clientX;},{passive:true});
+  flashArea.addEventListener("touchend",event=>{const dx=event.changedTouches[0].clientX-touchStartX;if(Math.abs(dx)>55){const records=practiceRecords();if(records.length){state.cardIndex=(state.cardIndex+(dx<0?1:-1)+records.length)%records.length;state.cardRevealed=false;renderCard();}}},{passive:true});
   $("#themeToggle").addEventListener("click", () => {
     document.body.classList.toggle("dark");
     localStorage.setItem("lexi-theme", document.body.classList.contains("dark") ? "dark" : "light");
