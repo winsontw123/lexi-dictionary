@@ -99,6 +99,7 @@ async function loadState() {
   state.categories.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   state.recent.sort((a, b) => b.at - a.at);
   await refreshKoReaderStatus();
+  if(state.koreaderReady) await enrichMissingLocalGlosses();
   renderLibrary();
   renderRecent();
   renderPractice();
@@ -119,9 +120,9 @@ function switchView(view, options = {}) {
   const { push = true } = options;
   if (push && state.activeView !== view) state.viewHistory.push(state.activeView);
   state.activeView = view;
-  $(".view").forEach(section => section.classList.toggle("active", section.id === `view-${view}`));
+  document.querySelectorAll(".view").forEach(section => section.classList.toggle("active", section.id === `view-${view}`));
   const activeNavView = view === "word-detail" ? "search" : view.startsWith("quiz") ? "quiz" : view;
-  $("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === activeNavView));
+  document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === activeNavView));
   $("#navBack").hidden = view === "search";
   if (view === "library") renderLibrary();
   if (view === "practice") renderPractice();
@@ -171,6 +172,20 @@ async function importKoReaderDictionary(file){
  const metadata={key:"ready",ready:true,info:archive.info,dictionaryBlob:archive.dictionaryBlob,attribution:archive.attribution,license:archive.license,readme:archive.readme,importedAt:new Date().toISOString(),indexCount:archive.indexStats.count,aliasCount:archive.synonymStats.count};await idbPut("koreaderMeta",metadata);state.koreaderMeta=metadata;state.koreaderReady=true;updateKoReaderProgress(100,"匯入完成。英漢詞庫已保存在此裝置。");await refreshKoReaderStatus();showToast("KOReader 英漢詞庫安裝完成");if(state.currentWord)await attachKoReaderSupplement(state.currentWord)
  }catch(error){if(replacing)await Promise.all([idbClear("koreaderEntries").catch(()=>{}),idbClear("koreaderAliases").catch(()=>{}),idbDelete("koreaderMeta","ready").catch(()=>{})]);updateKoReaderProgress(0,error.message||"詞庫匯入失敗，請確認原始 en-zh.zip。");await refreshKoReaderStatus();showToast("詞庫匯入失敗")}
  finally{button.disabled=false;$("#koreaderZip").value=""}
+}
+async function enrichMissingLocalGlosses(){
+  const missing=state.words.filter(record=>!record.note?.trim()&&!record.koreaderGloss?.trim()&&!getMandarinGloss(record));
+  for(const record of missing){
+    try{
+      const entries=await lookupKoReaderEntries(record.word);
+      if(!entries.length)continue;
+      const gloss=renderKoReaderHtml(entries[0].rawHtml).boldGlosses.find(item=>item.display.trim())?.display.trim();
+      if(!gloss)continue;
+      const updated={...record,koreaderGloss:gloss,koreaderGlossSource:"koreader-en-zh",updatedAt:Date.now()};
+      await idbPut("words",updated);
+      state.words=state.words.map(item=>item.key===updated.key?updated:item);
+    }catch(error){console.warn("Local Chinese lookup skipped:",record.word,error)}
+  }
 }
 async function lookupKoReaderEntries(word){if(!state.koreaderReady||!state.koreaderMeta?.dictionaryBlob)return [];const key=normalizeWord(word);let rows=await idbGetAllByIndex("koreaderEntries","wordKey",key),alias=false;if(!rows.length){const found=await idbGetAllByIndex("koreaderAliases","wordKey",key),ids=[...new Set(found.map(x=>x.targetIndex))];rows=(await Promise.all(ids.map(id=>idbGet("koreaderEntries",id)))).filter(Boolean);alias=true}const unique=new Map(rows.map(x=>[x.entryIndex,x])),blob=state.koreaderMeta.dictionaryBlob,out=[];for(const row of [...unique.values()].slice(0,12))out.push({...row,rawHtml:await blob.slice(row.offset,row.offset+row.size).text(),isAlias:alias});return out}
 async function attachKoReaderSupplement(word){const panel=$("#detailPanel");if(!panel||panel.hidden||!state.koreaderReady)return;panel.querySelector(".koreader-supplement")?.remove();const entries=await lookupKoReaderEntries(word);state.currentKoReaderGloss="";if(!entries.length)return;const html=entries.map((entry,i)=>{const r=renderKoReaderHtml(entry.rawHtml),label=entry.isAlias?"別名對應："+entry.word:entry.word,warn=r.unresolvedPlusCount?'<p class="koreader-mark-warning">來源仍有 '+r.unresolvedPlusCount+' 處未確認的 + 標記，已保留原樣。</p>':"";return '<article class="koreader-entry"><div class="koreader-entry-title">'+escapeHtml(label)+(entries.length>1?" · "+(i+1):"")+'</div><div class="koreader-content">'+r.html+'</div>'+warn+'</article>'}).join("");const first=renderKoReaderHtml(entries[0].rawHtml),gloss=first.boldGlosses.find(x=>x.display.trim())?.display.trim()||"";state.currentKoReaderGloss=gloss;const saved=state.words.find(x=>x.key===normalizeWord(word));if(saved&&gloss&&!saved.note?.trim()&&saved.koreaderGloss!==gloss){const updated={...saved,koreaderGloss:gloss,koreaderGlossSource:"koreader-en-zh",updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary()}const credit='<p class="koreader-attribution">來源：<a href="https://github.com/koreader-dicts" target="_blank" rel="noopener">koreader-dicts en-zh</a> · CC BY-SA 4.0。部分詞條混合繁體／簡體，Lexi 保留原文。僅對 +的、+地 作可逆的顯示正規化。</p>';const section=document.createElement("section");section.className="koreader-supplement";section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">SECONDARY BILINGUAL SOURCE</p><h3>中英詞典補充</h3></div><span class="koreader-badge">本機資料</span></div>'+html+credit;const source=panel.querySelector(".attribution");if(source)source.before(section);else panel.append(section)}
@@ -398,9 +413,9 @@ function updateQuizPoolInfo() {
   const wanted=countValue==="all"?pool.length:Number(countValue);
   const info=$("#quizPoolInfo");
   if(info) info.textContent=type==="cloze"
-    ? `目前有 ${pool.length} 個單字具有包含該單字的真實例句；本次可出 ${Math.min(wanted,pool.length)} 題。`
-    : `目前有 ${pool.length} 個單字具有中文提示；本次可出 ${Math.min(wanted,pool.length)} 題。`;
-  const start=$("#quizStart");if(start)start.disabled=pool.length<2;
+    ? `目前有 ${pool.length} 個單字具有包含該單字的真實例句。${pool.length<wanted?`不足 ${wanted} 題，請增加有例句的單字或降低題數。`:`本次將出 ${wanted} 題。`}`
+    : `目前有 ${pool.length} 個單字具有中文提示。${pool.length<wanted?`不足 ${wanted} 題，請增加有中文的單字或降低題數。`:`本次將出 ${wanted} 題。`}`;
+  const start=$("#quizStart");if(start)start.disabled=pool.length<Math.max(2,wanted);
 }
 function renderLibrary() {
   $("#libraryCount").textContent = `${state.words.length} 個單字`;
