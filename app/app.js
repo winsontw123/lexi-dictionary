@@ -26,6 +26,7 @@ const state = {
   currentWord: "",
   currentPayload: null,
   currentKoReaderGloss: "",
+  currentMachineGloss: "",
   koreaderReady: false,
   koreaderMeta: null,
   cardIndex: 0,
@@ -311,12 +312,14 @@ async function attachMachineTranslation(word,payload){
   try{
     const key='mt-'+normalizeWord(word),cached=await idbGet('cache',key).catch(()=>null);let translated=cached?.translation;
     if(!translated){const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(word)+'&langpair=en%7Czh-TW';const response=await fetch(url,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('翻譯服務暫時無法使用');const data=await response.json();translated=String(data?.responseData?.translatedText||'').trim();if(!translated||normalizeWord(translated)===normalizeWord(word)||data.responseStatus!==200)throw new Error('沒有取得可用的中文補充');await idbPut('cache',{key,translation:translated,savedAt:Date.now()}).catch(()=>{});}
+    state.currentMachineGloss=translated;
     const existing=state.words.find(x=>x.key===normalizeWord(word));if(existing&&!existing.machineGloss){const updated={...existing,machineGloss:translated,machineGlossSource:'mymemory',updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary();}
     const section=document.createElement('section');section.className='machine-translation-supplement';section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">MACHINE TRANSLATION</p><h3>機器翻譯參考</h3></div><span class="koreader-badge">補充</span></div><p>'+escapeHtml(translated)+'</p><p class="muted small">此結果由 MyMemory 機器翻譯提供，不是詞典釋義；單字可能有多種意思，請勿單獨依此判斷用法。</p><p class="muted small">來源：<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a></p>';panel.append(section);
   }catch(error){console.info('Machine translation unavailable:',error.message);}
 }
 async function doSearch(rawWord) {
   const word = normalizeWord(rawWord);
+  state.currentMachineGloss = "";
   if (!word || !/^[a-z][a-z' -]*$/i.test(word)) {
     $("#searchHomeMessage").textContent = "請輸入英文字母組成的單字或片語。";
     return;
@@ -365,7 +368,7 @@ async function toggleSave(word){
   if(inBook){const updated={...existing,collectionIds:existing.collectionIds.filter(id=>id!==state.activeCollectionId),categories:(existing.categories||[]).filter(id=>collectionCategories().every(c=>c.id!==id)),updatedAt:Date.now()};
     if(updated.collectionIds.length){await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}showToast('已從這本單字本移除');
   }else if(existing){const updated={...existing,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
-  }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
+  }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',machineGloss:state.currentMachineGloss||'',koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
   renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);renderLibrary();renderPractice();
 }
 
@@ -513,13 +516,13 @@ async function importBackup(file) {
       const key = normalizeWord(imported.key || word);
       const current = existing.get(key);
       const newer = !current || (imported.updatedAt || imported.createdAt || 0) >= (current.updatedAt || current.createdAt || 0);
-      if (newer) await idbPut("words", { ...imported, key, word, categories: Array.isArray(imported.categories) ? imported.categories : [] });
+      if (newer) await idbPut("words", { ...imported, key, word, collectionIds:Array.isArray(imported.collectionIds)&&imported.collectionIds.length?imported.collectionIds:[state.activeCollectionId], categories: Array.isArray(imported.categories) ? imported.categories : [] });
     }
     const collectionIds=new Set(state.collections.map(item=>item.id));
     for(const collection of Array.isArray(backup.collections)?backup.collections:[])if(collection?.id&&collection?.name&&!collectionIds.has(collection.id))await idbPut("collections",collection);
     const categoryIds = new Set(state.categories.map(item => item.id));
     for (const category of backup.categories) {
-      if (category?.id && category?.name && !categoryIds.has(category.id)) await idbPut("categories", category);
+      if (category?.id && category?.name && !categoryIds.has(category.id)) await idbPut("categories", {...category,collectionId:category.collectionId||state.activeCollectionId});
     }
     for (const item of Array.isArray(backup.recent) ? backup.recent : []) {
       const key = normalizeWord(item.word || item.key);
