@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111318">
+<title>Lexi｜Gate A 診斷</title>
+<style>
+:root{color-scheme:dark;--bg:#111318;--panel:#1b1e25;--line:#343945;--fg:#edf0f5;--muted:#a4adbb;--ok:#9bc9aa;--bad:#e3a0a0;--warn:#e4c58b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:24px 16px 48px}
+main{max-width:720px;margin:auto}h1{font-size:25px;margin:0 0 6px}p{color:var(--muted);margin:5px 0 18px}.meta{font-size:13px;color:var(--muted)}
+button{border:1px solid var(--line);border-radius:12px;padding:13px 16px;background:#292e38;color:var(--fg);font-size:16px;font-weight:600}
+button.primary{background:#e8edf5;color:#171a20;border-color:#e8edf5;width:100%;margin:12px 0}
+button:disabled{opacity:.5}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;margin:12px 0}
+.row{display:flex;gap:10px;align-items:flex-start}.status{font-size:13px;font-weight:700;min-width:68px}.pass{color:var(--ok)}.fail{color:var(--bad)}.warn{color:var(--warn)}
+h2{font-size:17px;margin:0 0 8px}.detail{font-size:14px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+#log{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace;color:#c4cbd6}
+small{color:var(--muted)}a{color:#b8c9e8}
+</style>
+</head>
+<body>
+<main>
+<h1>Lexi｜Gate A 診斷</h1>
+<p>確認 iPhone Safari 的 JavaScript、同源連線、跨來源連線，以及 FreeDictionaryAPI 回應。這不是 Lexi 正式介面。</p>
+<div class="meta" id="jsState">JavaScript 狀態：尚未執行</div>
+<noscript><div class="panel">NOSCRIPT：此頁面的 JavaScript 未執行或已停用。請使用 Safari 開啟 HTTPS 網址，不要使用「檔案」App 預覽。</div></noscript>
+<button class="primary" id="run">執行全部測試</button>
+<button id="copy">複製測試結果</button>
+<div id="results"></div>
+<div class="panel"><h2>完整紀錄</h2><div id="log">等待測試。</div></div>
+<div class="panel">
+<h2>資料來源與授權標示</h2>
+<div class="detail">Dictionary data: Wiktionary (CC BY-SA 4.0). API: FreeDictionaryAPI.com.
+正式產品顯示字典內容時，必須保留 API 要求的 FreeDictionaryAPI.com 署名及原始 Wiktionary 詞條連結。</div>
+</div>
+</main>
+<script>
+(() => {
+"use strict";
+const VERSION = "Gate-A-0.2";
+const API = "https://freedictionaryapi.com/api/v1/entries/en/";
+const words = ["abandon","official","approach","computer","beautiful"];
+const $ = id => document.getElementById(id);
+const state = {version:VERSION, startedAt:null, userAgent:navigator.userAgent, language:navigator.language,
+  standalone: window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true,
+  results:[]};
+$("jsState").textContent = "JavaScript 狀態：已執行（" + VERSION + "）";
+const log = (s) => { $("log").textContent += "\n" + s; };
+function card(name,status,detail){
+ const d=document.createElement("div");d.className="panel";
+ const r=document.createElement("div");r.className="row";
+ const s=document.createElement("div");s.className="status "+(status==="PASS"?"pass":status==="FAIL"?"fail":"warn");s.textContent=status;
+ const c=document.createElement("div");c.style.flex="1";
+ const h=document.createElement("h2");h.textContent=name;
+ const p=document.createElement("div");p.className="detail";p.textContent=detail;
+ c.append(h,p);r.append(s,c);d.append(r);$("results").append(d);
+ state.results.push({name,status,detail});log(status+" | "+name+" | "+detail);
+}
+async function timedFetch(url, options={}, ms=10000){
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),ms);
+ try{return await fetch(url,{...options,signal:ctl.signal});}
+ finally{clearTimeout(t);}
+}
+async function test(name,fn){
+ try{const result=await fn();card(name,result.status||"PASS",result.detail||"完成");}
+ catch(e){card(name,"FAIL",(e&&e.name?e.name+": ":"")+(e&&e.message?e.message:String(e)));}
+}
+window.addEventListener("error",e=>log("WINDOW ERROR: "+e.message+" @ "+e.filename+":"+e.lineno));
+window.addEventListener("unhandledrejection",e=>log("UNHANDLED REJECTION: "+String(e.reason)));
+async function run(){
+ $("run").disabled=true;$("results").replaceChildren();state.results=[];state.startedAt=new Date().toISOString();$("log").textContent="";
+ log("Version: "+VERSION);log("Started: "+state.startedAt);log("Standalone: "+state.standalone);log("Online hint: "+navigator.onLine);
+ await test("1｜同源 ping.txt",async()=>{
+   const r=await timedFetch("./ping.txt?ts="+Date.now(),{cache:"no-store"});
+   if(!r.ok)throw Error("HTTP "+r.status);
+   const t=await r.text();if(!t.includes("LEXI_PING_OK"))throw Error("回應內容不符："+t);
+   return {detail:"HTTP "+r.status+"；同源靜態檔可讀。"};
+ });
+ await test("2｜跨來源對照組（GitHub Zen）",async()=>{
+   const r=await timedFetch("https://api.github.com/zen",{cache:"no-store"});
+   if(!r.ok)throw Error("HTTP "+r.status);
+   const t=await r.text();if(!t.trim())throw Error("回應內容為空");
+   return {detail:"HTTP "+r.status+"；收到可讀文字："+t.trim()};
+ });
+ for(const word of words){
+   await test("3｜字典 API："+word,async()=>{
+     const r=await timedFetch(API+encodeURIComponent(word),{mode:"cors",cache:"no-store"});
+     const body=await r.text();
+     if(!r.ok)throw Error("HTTP "+r.status+"；"+body.slice(0,240));
+     let data;try{data=JSON.parse(body)}catch{throw Error("HTTP "+r.status+"，但 JSON 解析失敗："+body.slice(0,180))}
+     if(!Array.isArray(data.entries)||!data.entries.length)throw Error("回應沒有非空 entries");
+     const first=data.entries[0], sense=(first.senses||[]).find(x=>x.definition);
+     return {detail:"HTTP "+r.status+"；entries="+data.entries.length+"；第一筆詞性="+(first.partOfSpeech||"未提供")+"；詞義="+(sense?sense.definition:"未找到") .slice(0,220)+"；source="+(data.source&&data.source.url?"有":"無")};
+   });
+ }
+ await test("4｜不存在單字（預期 404）",async()=>{
+   const word="lexi-this-word-should-not-exist-928374";
+   const r=await timedFetch(API+encodeURIComponent(word),{mode:"cors",cache:"no-store"});
+   const body=await r.text();
+   if(r.status===404)return {detail:"收到預期 HTTP 404；查無詞條的錯誤路徑正常。"};
+   if(r.ok)throw Error("意外成功：HTTP "+r.status+"；請檢查是否回傳模糊匹配。");
+   throw Error("預期 404，實際 HTTP "+r.status+"；"+body.slice(0,160));
+ });
+ await test("5｜no-cors 輔助探針（不可單獨定案）",async()=>{
+   const r=await timedFetch(API+"abandon",{mode:"no-cors",cache:"no-store"});
+   return {status:"WARN",detail:"type="+r.type+"；status="+r.status+"。opaque 只代表 JS 無法讀取回應，不足以證明伺服器已成功處理請求。"};
+ });
+ await test("6｜IndexedDB 寫入與讀回",async()=>{
+   const db=await new Promise((resolve,reject)=>{
+     const q=indexedDB.open("lexi_gate_a_test",1);
+     q.onupgradeneeded=()=>q.result.createObjectStore("probe");
+     q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);
+   });
+   const key="probe-"+Date.now(),value={version:VERSION,createdAt:new Date().toISOString()};
+   await new Promise((resolve,reject)=>{const tx=db.transaction("probe","readwrite");tx.objectStore("probe").put(value,key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+   const read=await new Promise((resolve,reject)=>{const tx=db.transaction("probe","readonly");const q=tx.objectStore("probe").get(key);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+   db.close();if(!read||read.version!==VERSION)throw Error("讀回資料不一致");
+   return {detail:"成功寫入並讀回 IndexedDB。這只驗證本次工作階段，不等於重開 App 後仍保存。"};
+ });
+ await test("7｜語音清單",async()=>{
+   if(!("speechSynthesis" in window))throw Error("此環境沒有 speechSynthesis");
+   const voices=window.speechSynthesis.getVoices();
+   const relevant=voices.filter(v=>/^en-(GB|US)/i.test(v.lang)).map(v=>v.lang+" / "+v.name);
+   return {status:relevant.length?"PASS":"WARN",detail:relevant.length?relevant.slice(0,12).join("\n"):"API 存在，但目前尚未取得 en-GB／en-US 語音清單；可能尚未載入或裝置未提供。"};
+ });
+ log("Finished: "+new Date().toISOString());
+ $("run").disabled=false;
+}
+$("run").addEventListener("click",run);
+$("copy").addEventListener("click",async()=>{
+ const report={...state,finishedAt:new Date().toISOString(),online:navigator.onLine,screen:{width:innerWidth,height:innerHeight}};
+ const text=JSON.stringify(report,null,2);
+ try{await navigator.clipboard.writeText(text);$("copy").textContent="已複製";setTimeout(()=>$("copy").textContent="複製測試結果",1800);}
+ catch(e){$("log").textContent+="\n複製失敗，請長按選取下方紀錄。";const ta=document.createElement("textarea");ta.value=text;document.querySelector("main").append(ta);ta.focus();ta.select();}
+});
+})();
+</script>
+</body>
+</html>
