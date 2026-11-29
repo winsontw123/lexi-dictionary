@@ -37,7 +37,7 @@ small{color:var(--muted)}a{color:#b8c9e8}
 <script>
 (() => {
 "use strict";
-const VERSION = "Gate-A-0.2";
+const VERSION = "Gate-A-0.3";
 const API = "https://freedictionaryapi.com/api/v1/entries/en/";
 const words = ["abandon","official","approach","computer","beautiful"];
 const $ = id => document.getElementById(id);
@@ -90,22 +90,23 @@ async function run(){
      let data;try{data=JSON.parse(body)}catch{throw Error("HTTP "+r.status+"，但 JSON 解析失敗："+body.slice(0,180))}
      if(!Array.isArray(data.entries)||!data.entries.length)throw Error("回應沒有非空 entries");
      const first=data.entries[0], sense=(first.senses||[]).find(x=>x.definition);
-     return {detail:"HTTP "+r.status+"；entries="+data.entries.length+"；第一筆詞性="+(first.partOfSpeech||"未提供")+"；詞義="+(sense?sense.definition:"未找到") .slice(0,220)+"；source="+(data.source&&data.source.url?"有":"無")};
+     return {detail:"HTTP "+r.status+"；entries="+data.entries.length+"；第一筆詞性="+(first.partOfSpeech||"未提供")+"；詞義="+(sense?sense.definition:"未找到").slice(0,220)+"；source="+(data.source&&data.source.url?"有":"無")};
    });
  }
- await test("4｜不存在單字（預期 404）",async()=>{
+ await test("4｜不存在單字（檢查實際詞條，不假設 HTTP 404）",async()=>{
    const word="lexi-this-word-should-not-exist-928374";
    const r=await timedFetch(API+encodeURIComponent(word),{mode:"cors",cache:"no-store"});
    const body=await r.text();
-   if(r.status===404)return {detail:"收到預期 HTTP 404；查無詞條的錯誤路徑正常。"};
-   if(r.ok)throw Error("意外成功：HTTP "+r.status+"；請檢查是否回傳模糊匹配。");
-   throw Error("預期 404，實際 HTTP "+r.status+"；"+body.slice(0,160));
+   let data=null;try{data=JSON.parse(body)}catch{}
+   const entries=data&&Array.isArray(data.entries)?data.entries:[];
+   const returnedWord=data&&data.word?data.word:"未提供";
+   if(r.status===404)return {detail:"HTTP 404；API 以狀態碼表示查無詞條。"};
+   if(!r.ok)throw Error("HTTP "+r.status+"；"+body.slice(0,200));
+   if(entries.length===0)return {detail:"HTTP "+r.status+"，但 entries 為空；可視為查無詞條。API 使用 HTTP 200 表示空結果。"};
+   const first=entries[0],sense=(first.senses||[]).find(x=>x.definition);
+   return {status:"WARN",detail:"HTTP "+r.status+"，但回傳 entries="+entries.length+"；data.word="+returnedWord+"；第一筆詞性="+(first.partOfSpeech||"未提供")+"；詞義="+(sense?sense.definition:"未提供").slice(0,220)+"。需在 Lexi 資料層加入精確詞頭比對，不能只靠 HTTP 狀態判斷是否找到單字。"};
  });
- await test("5｜no-cors 輔助探針（不可單獨定案）",async()=>{
-   const r=await timedFetch(API+"abandon",{mode:"no-cors",cache:"no-store"});
-   return {status:"WARN",detail:"type="+r.type+"；status="+r.status+"。opaque 只代表 JS 無法讀取回應，不足以證明伺服器已成功處理請求。"};
- });
- await test("6｜IndexedDB 寫入與讀回",async()=>{
+ await test("5｜IndexedDB 寫入與讀回",async()=>{
    const db=await new Promise((resolve,reject)=>{
      const q=indexedDB.open("lexi_gate_a_test",1);
      q.onupgradeneeded=()=>q.result.createObjectStore("probe");
@@ -117,11 +118,19 @@ async function run(){
    db.close();if(!read||read.version!==VERSION)throw Error("讀回資料不一致");
    return {detail:"成功寫入並讀回 IndexedDB。這只驗證本次工作階段，不等於重開 App 後仍保存。"};
  });
- await test("7｜語音清單",async()=>{
+ await test("6｜語音清單",async()=>{
    if(!("speechSynthesis" in window))throw Error("此環境沒有 speechSynthesis");
-   const voices=window.speechSynthesis.getVoices();
-   const relevant=voices.filter(v=>/^en-(GB|US)/i.test(v.lang)).map(v=>v.lang+" / "+v.name);
-   return {status:relevant.length?"PASS":"WARN",detail:relevant.length?relevant.slice(0,12).join("\n"):"API 存在，但目前尚未取得 en-GB／en-US 語音清單；可能尚未載入或裝置未提供。"};
+   let voices=window.speechSynthesis.getVoices();
+   if(!voices.length){
+     await new Promise(resolve=>{
+       let done=false;const finish=()=>{if(!done){done=true;resolve();}};
+       window.speechSynthesis.addEventListener("voiceschanged",finish,{once:true});
+       setTimeout(finish,1800);
+     });
+     voices=window.speechSynthesis.getVoices();
+   }
+   const relevant=voices.filter(v=>/^en[-_](GB|US)/i.test(v.lang)).map(v=>v.lang+" / "+v.name);
+   return {status:relevant.length?"PASS":"WARN",detail:relevant.length?relevant.slice(0,12).join("\n"):"API 存在，但目前未取得 en-GB／en-US 語音清單；可能裝置未提供或語音服務尚未載入。"};
  });
  log("Finished: "+new Date().toISOString());
  $("run").disabled=false;
