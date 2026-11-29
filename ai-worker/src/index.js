@@ -193,8 +193,12 @@ function validateResult(task, result, body) {
       numbers.add(q.number);
       if (!Array.isArray(q.options) || q.options.length !== 4 || new Set(q.options).size !== 4) throw new Error("有題目的選項不是四個不同答案，請重新生成。");
       if (!q.options.includes(q.answer)) throw new Error("有題目的正確答案不在選項內，請重新生成。");
+      const wrongOptions = q.options.filter(option => option !== q.answer);
+      if (!Array.isArray(q.distractors) || q.distractors.length !== 3 || wrongOptions.some(option => !q.distractors.some(item => item.option === option))) throw new Error("每個錯誤選項都必須有對應解析，請重新生成。");
       if (!String(result.passage || "").includes("【" + q.number + "】")) throw new Error("文章挖空標記與題號不一致，請重新生成。");
     }
+    const markers = [...String(result.passage || "").matchAll(/【(\d+)】/g)].map(match => Number(match[1]));
+    if (markers.length !== count || new Set(markers).size !== count) throw new Error("文章挖空數量與題數不一致，請重新生成。");
     for (let n = 1; n <= count; n++) if (!numbers.has(n)) throw new Error("文章題號不連續，請重新生成。");
     result.questions.sort((a, b) => a.number - b.number);
   }
