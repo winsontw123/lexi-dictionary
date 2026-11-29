@@ -12,7 +12,7 @@ const queriedIds = new Set([...js.matchAll(/\$\("#([A-Za-z0-9_-]+)"/g)].map(matc
 const dynamicallyCreated = new Set(['wordNote']);
 const missing = [...queriedIds].filter(id => !ids.has(id) && !dynamicallyCreated.has(id));
 assert.deepEqual(missing, [], `App JS references missing HTML IDs: ${missing.join(', ')}`);
-for (const required of ['searchForm','searchInput','detailPanel','libraryList','flashcardArea','quizArea','importFile','toast','koreaderZip','koreaderImport','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution']) {
+for (const required of ['searchForm','searchInput','detailPanel','libraryList','flashcardArea','quizArea','importFile','toast','koreaderImport','koreaderZip','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution','koreaderZip','koreaderImport','koreaderStatus','koreaderProgress','koreaderProgressBar','koreaderAttribution']) {
   assert.ok(ids.has(required), `Missing required app element: ${required}`);
 }
 for (const feature of ['indexedDB.open','createObjectStore("words"','createObjectStore("cache"','SpeechSynthesisUtterance','lexi-backup-v1','serviceWorker.register','readKoReaderArchive','parseStarDictIndexBatches','koreaderEntries','koreaderAliases']) {
@@ -23,6 +23,9 @@ assert.equal(manifest.start_url, './');
 assert.equal(manifest.display, 'standalone');
 assert.ok(sw.includes('freedictionaryapi.com') === false, 'API data must remain network-only and must not be cached by the service worker');
 assert.ok(css.includes('.bottom-nav'));
+assert.ok(js.includes('readKoReaderArchive'));
+assert.ok(sw.includes('koreader-importer.js'));
+assert.ok(html.includes('id=\"koreaderSettings\"'));
 assert.ok(css.includes('.koreader-supplement'));
 assert.ok(sw.includes('./koreader-importer.js'), 'Offline shell must cache the KOReader importer module');
 console.log(`PASS: ${queriedIds.size} DOM selectors resolve; IndexedDB, backup, speech, dictionary import, manifest and offline-shell contracts present.`);
