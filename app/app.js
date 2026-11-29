@@ -682,7 +682,9 @@ async function fetchWordSuggestions(prefix){
 }
 function bindAutocomplete(){
   const input=$('#searchInput'),list=$('#wordSuggestions');if(!input||!list)return;
-  input.addEventListener('input',()=>{clearTimeout(autocompleteTimer);const prefix=input.value.trim();if(!prefix){list.innerHTML='';return;}autocompleteTimer=setTimeout(async()=>{const words=await fetchWordSuggestions(prefix);if(input.value.trim()!==prefix)return;list.innerHTML=words.map(w=>'<option value="'+escapeHtml(w)+'"></option>').join('');},220);});
+  input.addEventListener('input',()=>{clearTimeout(autocompleteTimer);const prefix=input.value.trim();if(!prefix){list.innerHTML='';list.hidden=true;return;}autocompleteTimer=setTimeout(async()=>{const words=await fetchWordSuggestions(prefix);if(input.value.trim()!==prefix)return;list.innerHTML=words.map(w=>'<button type="button" class="word-suggestion" role="option" data-suggestion-word="'+escapeHtml(w)+'">'+escapeHtml(w)+'</button>').join('');list.hidden=!words.length;},180);});
+  list.addEventListener('click',event=>{const item=event.target.closest('[data-suggestion-word]');if(!item)return;const word=item.dataset.suggestionWord;input.value=word;list.hidden=true;list.innerHTML='';doSearch(word);});
+  document.addEventListener('click',event=>{if(!event.target.closest('#searchForm')&&!event.target.closest('#wordSuggestions'))list.hidden=true;});
 }
 function bindSelectionTranslation(){
   const popup=$('#selectionTranslate'),button=$('#selectionTranslateButton');let last='';
@@ -702,6 +704,7 @@ function bindEvents() {
 
   $("#searchForm").addEventListener("submit", event => {
     event.preventDefault();
+    $("#wordSuggestions").hidden=true;
     doSearch($("#searchInput").value);
   });
   bindAutocomplete();
