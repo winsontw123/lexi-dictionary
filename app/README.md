@@ -1,4 +1,4 @@
-# Lexi v0.8 personal PWA
+# Lexi v0.9 personal PWA
 
 Lexi is a static, iPhone-first English vocabulary workspace hosted under `/app/` on GitHub Pages. The existing root diagnostic page is intentionally preserved.
 
@@ -11,7 +11,10 @@ Lexi is a static, iPhone-first English vocabulary workspace hosted under `/app/`
 - Flashcards and multiple-choice practice based on saved items with available Chinese prompts.
 - JSON export/import for personal backup.
 - Browser speech synthesis fallback, explicitly identified as system speech rather than a dictionary recording.
-- Service-worker cache for the app shell and dictionary adapter. New lookups still need an internet connection; saved data and cached lookups remain local to the device.
+- Service-worker cache for the app shell, dictionary adapter and local dictionary importer.
+- Import the original KOReader `en-zh.zip` from Settings. Lexi validates the ZIP/StarDict index structure, stores the dictionary body as a Blob in IndexedDB, and creates indexed headword/alias tables in batches. It does not convert the full dictionary to a huge JSON file.
+- Search KOReader headwords and aliases locally; if the API is unavailable, the installed local bilingual dictionary can still return its entry.
+- Local dictionary storage is device-specific. Allow around 100 MB free space. The imported dictionary is not uploaded to a server.
 
 ## Run checks
 
@@ -28,4 +31,9 @@ FreeDictionaryAPI provides the structured English entries and identifies Wiktion
 
 ## Current scope
 
-This is an early usable app slice, not the completed dictionary corpus. The KOReader dictionary is not yet bundled into the public app. Speech is device/browser-generated. App behaviour still needs confirmation on a real iPhone Safari installation, including IndexedDB persistence after force-close/reopen and offline launch.
+This is an early usable app slice, not the completed dictionary corpus. The KOReader dictionary is not bundled in the public repository; each device imports its own local copy. Speech is device/browser-generated. App behaviour still needs confirmation on a real iPhone Safari installation, including large-file import, IndexedDB persistence after force-close/reopen, and offline launch.
+
+
+## KOReader import format
+
+The importer supports the source archive's standard ZIP entries and nested GZIP dictionary body. It validates the `.ifo` word counts, every `.idx` byte range, and every `.syn` target before installing. ZIP64, encrypted and multi-disk archives are not supported. Only the source's `+的` and `+地` markers are normalized for display; raw data is preserved and other plus markers remain visible. Keep the supplied ATTRIBUTION and LICENSE notices with redistributed copies.

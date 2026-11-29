@@ -6,6 +6,7 @@ on:
     paths:
       - "app/**"
       - "diagnostics/lexi-v07/**"
+      - "diagnostics/lexi-v07/**"
       - ".github/workflows/lexi-app-tests.yml"
   push:
     branches: [main, feature/lexi-app-v08-pwa]
@@ -28,5 +29,7 @@ jobs:
           node --check app/sw.js
       - name: Check app DOM and PWA contracts
         run: node app/test-app-contract.mjs
+      - name: Test KOReader ZIP and StarDict parser
+        run: node --experimental-default-type=module app/test-koreader-importer.mjs
       - name: Run dictionary data-layer regression tests
         run: node --experimental-default-type=module diagnostics/lexi-v07/test-v07.mjs

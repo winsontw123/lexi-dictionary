@@ -3,9 +3,10 @@ import {
   extractUsableForms,
   flattenFreeDictionaryPayload
 } from "../diagnostics/lexi-v07/freedictionary-adapter.js";
+import { readKoReaderArchive, parseStarDictIndexBatches, parseStarDictSynonymBatches, renderKoReaderHtml } from "./koreader-importer.js";
 
 const DB_NAME = "lexi-personal-v08";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const API_BASE = "https://freedictionaryapi.com/api/v1/entries/en/";
 const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -20,6 +21,9 @@ const state = {
   activePractice: "cards",
   currentWord: "",
   currentPayload: null,
+  currentKoReaderGloss: "",
+  koreaderReady: false,
+  koreaderMeta: null,
   cardIndex: 0,
   cardRevealed: false,
   quiz: [],
@@ -56,6 +60,9 @@ function openDatabase() {
       if (!db.objectStoreNames.contains("categories")) db.createObjectStore("categories", { keyPath: "id" });
       if (!db.objectStoreNames.contains("recent")) db.createObjectStore("recent", { keyPath: "key" });
       if (!db.objectStoreNames.contains("cache")) db.createObjectStore("cache", { keyPath: "key" });
+      if (!db.objectStoreNames.contains("koreaderEntries")) { const entries=db.createObjectStore("koreaderEntries",{keyPath:"entryIndex"}); entries.createIndex("wordKey","wordKey",{unique:false}); }
+      if (!db.objectStoreNames.contains("koreaderAliases")) { const aliases=db.createObjectStore("koreaderAliases",{keyPath:"aliasRow"}); aliases.createIndex("wordKey","wordKey",{unique:false}); }
+      if (!db.objectStoreNames.contains("koreaderMeta")) db.createObjectStore("koreaderMeta",{keyPath:"key"});
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error("無法開啟本機資料庫"));
@@ -87,6 +94,7 @@ async function loadState() {
   state.words.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
   state.categories.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   state.recent.sort((a, b) => b.at - a.at);
+  await refreshKoReaderStatus();
   renderLibrary();
   renderRecent();
   renderPractice();
@@ -131,6 +139,25 @@ function renderRecent() {
     `<button class="recent-chip" data-action="recent-search" data-word="${escapeHtml(item.word)}">${escapeHtml(item.word)}</button>`
   ).join("");
 }
+
+
+function updateKoReaderProgress(percent,message){const w=$("#koreaderProgress"),b=$("#koreaderProgressBar"),l=$("#koreaderStatus");if(w)w.hidden=false;if(b)b.value=percent;if(l)l.textContent=message}
+function idbBulkPut(name,rows){return new Promise((resolve,reject)=>{const tx=state.db.transaction(name,"readwrite"),store=tx.objectStore(name);try{for(const row of rows)store.put(row)}catch(e){tx.abort();reject(e);return}tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||new Error("本機資料寫入失敗"));tx.onabort=()=>reject(tx.error||new Error("本機資料寫入中斷"))})}
+function idbGetAllByIndex(name,index,key){return idbRequest(name,"readonly",store=>store.index(index).getAll(IDBKeyRange.only(key)))}
+async function refreshKoReaderStatus(){const record=await idbGet("koreaderMeta","ready").catch(()=>null);state.koreaderMeta=record||null;state.koreaderReady=!!record?.ready&&!!record?.dictionaryBlob;const s=$("#koreaderStatus"),a=$("#koreaderAttribution");if(s)s.textContent=state.koreaderReady?"已安裝："+Number(record.info?.wordcount||0).toLocaleString()+" 個主詞條、"+Number(record.info?.synwordcount||0).toLocaleString()+" 個別名。資料保存在此裝置。":"尚未安裝英漢詞庫。匯入原始 en-zh.zip 後，即可在單字查詢結果中加入中文補充。";if(a)a.textContent=state.koreaderReady?(record.attribution||"")+"\n\n"+(record.license||""):"來源：KOReader dictionaries en-zh；匯入後會保留 ATTRIBUTION 與 LICENSE。"}
+async function importKoReaderDictionary(file){
+ if(!file)return;if(state.koreaderReady&&!window.confirm("目前已安裝 KOReader 詞庫。重新匯入會取代本機舊詞庫，是否繼續？")){$("#koreaderZip").value="";return}
+ const button=$("#koreaderImport");let replacing=false;button.disabled=true;updateKoReaderProgress(2,"開始讀取字典壓縮檔…");
+ try{if(navigator.storage?.persist)await navigator.storage.persist().catch(()=>false);const archive=await readKoReaderArchive(file,p=>updateKoReaderProgress(p.percent,p.message));const estimate=await navigator.storage?.estimate?.().catch(()=>null);const need=archive.dictionaryBlob.size+archive.indexBuffer.byteLength+archive.synBuffer.byteLength+24*1024*1024;if(estimate?.quota&&estimate.quota-estimate.usage<need)throw Error("本機可用空間不足，預估至少需要 "+Math.ceil(need/1048576)+" MB。");
+ updateKoReaderProgress(40,"正在建立本機詞條索引…");await Promise.all([idbClear("koreaderEntries"),idbClear("koreaderAliases"),idbDelete("koreaderMeta","ready")]);replacing=true;
+ let n=0,total=archive.indexStats.count;for(const batch of parseStarDictIndexBatches(archive.indexBuffer,1000)){await idbBulkPut("koreaderEntries",batch);n+=batch.length;updateKoReaderProgress(40+Math.round(n/total*24),"建立主詞條索引 "+n.toLocaleString()+" / "+total.toLocaleString()+"…");await new Promise(r=>setTimeout(r,0))}
+ n=0;total=archive.synonymStats.count;for(const batch of parseStarDictSynonymBatches(archive.synBuffer,2000)){await idbBulkPut("koreaderAliases",batch);n+=batch.length;updateKoReaderProgress(64+Math.round(n/total*27),"建立別名索引 "+n.toLocaleString()+" / "+total.toLocaleString()+"…");await new Promise(r=>setTimeout(r,0))}
+ const metadata={key:"ready",ready:true,info:archive.info,dictionaryBlob:archive.dictionaryBlob,attribution:archive.attribution,license:archive.license,readme:archive.readme,importedAt:new Date().toISOString(),indexCount:archive.indexStats.count,aliasCount:archive.synonymStats.count};await idbPut("koreaderMeta",metadata);state.koreaderMeta=metadata;state.koreaderReady=true;updateKoReaderProgress(100,"匯入完成。英漢詞庫已保存在此裝置。");await refreshKoReaderStatus();showToast("KOReader 英漢詞庫安裝完成");if(state.currentWord)await attachKoReaderSupplement(state.currentWord)
+ }catch(error){if(replacing)await Promise.all([idbClear("koreaderEntries").catch(()=>{}),idbClear("koreaderAliases").catch(()=>{}),idbDelete("koreaderMeta","ready").catch(()=>{})]);updateKoReaderProgress(0,error.message||"詞庫匯入失敗，請確認原始 en-zh.zip。");await refreshKoReaderStatus();showToast("詞庫匯入失敗")}
+ finally{button.disabled=false;$("#koreaderZip").value=""}
+}
+async function lookupKoReaderEntries(word){if(!state.koreaderReady||!state.koreaderMeta?.dictionaryBlob)return [];const key=normalizeWord(word);let rows=await idbGetAllByIndex("koreaderEntries","wordKey",key),alias=false;if(!rows.length){const found=await idbGetAllByIndex("koreaderAliases","wordKey",key),ids=[...new Set(found.map(x=>x.targetIndex))];rows=(await Promise.all(ids.map(id=>idbGet("koreaderEntries",id)))).filter(Boolean);alias=true}const unique=new Map(rows.map(x=>[x.entryIndex,x])),blob=state.koreaderMeta.dictionaryBlob,out=[];for(const row of [...unique.values()].slice(0,12))out.push({...row,rawHtml:await blob.slice(row.offset,row.offset+row.size).text(),isAlias:alias});return out}
+async function attachKoReaderSupplement(word){const panel=$("#detailPanel");if(!panel||panel.hidden||!state.koreaderReady)return;panel.querySelector(".koreader-supplement")?.remove();const entries=await lookupKoReaderEntries(word);state.currentKoReaderGloss="";if(!entries.length)return;const html=entries.map((entry,i)=>{const r=renderKoReaderHtml(entry.rawHtml),label=entry.isAlias?"別名對應："+entry.word:entry.word,warn=r.unresolvedPlusCount?'<p class="koreader-mark-warning">來源仍有 '+r.unresolvedPlusCount+' 處未確認的 + 標記，已保留原樣。</p>':"";return '<article class="koreader-entry"><div class="koreader-entry-title">'+escapeHtml(label)+(entries.length>1?" · "+(i+1):"")+'</div><div class="koreader-content">'+r.html+'</div>'+warn+'</article>'}).join("");const first=renderKoReaderHtml(entries[0].rawHtml),gloss=first.boldGlosses.find(x=>x.display.trim())?.display.trim()||"";state.currentKoReaderGloss=gloss;const saved=state.words.find(x=>x.key===normalizeWord(word));if(saved&&gloss&&!saved.note?.trim()&&saved.koreaderGloss!==gloss){const updated={...saved,koreaderGloss:gloss,koreaderGlossSource:"koreader-en-zh",updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary()}const credit='<p class="koreader-attribution">來源：<a href="https://github.com/koreader-dicts" target="_blank" rel="noopener">koreader-dicts en-zh</a> · CC BY-SA 4.0。部分詞條混合繁體／簡體，Lexi 保留原文。僅對 +的、+地 作可逆的顯示正規化。</p>';const section=document.createElement("section");section.className="koreader-supplement";section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">SECONDARY BILINGUAL SOURCE</p><h3>中英詞典補充</h3></div><span class="koreader-badge">本機資料</span></div>'+html+credit;const source=panel.querySelector(".attribution");if(source)source.before(section);else panel.append(section)}
 
 async function fetchPayload(word) {
   const cached = await idbGet("cache", word).catch(() => null);
@@ -199,7 +226,7 @@ function renderDetail(payload, word, source, warning = "") {
   const englishEntries = (payload.entries || []).filter(entry => !entry.language?.code || entry.language.code === "en");
   if (!englishEntries.length) {
     panel.hidden = false;
-    panel.innerHTML = `<div class="empty-state">找不到「${escapeHtml(word)}」的英文單字資料。請確認拼字，或試試其他形式。</div>`;
+    panel.innerHTML = `<div class="empty-state">FreeDictionaryAPI 沒有提供這個單字的英文詞條。若已安裝本機英漢詞庫，資料會顯示在下方。</div>`;
     return;
   }
   const allIpa = englishEntries.flatMap(entry => entry.pronunciations || []).filter(item => item.type === "ipa");
@@ -207,7 +234,7 @@ function renderDetail(payload, word, source, warning = "") {
   const attribution = payload.source || {};
   const sourceUrl = attribution.url || `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}`;
   const license = attribution.license || {};
-  const sourceStatus = source === "cache" ? "本機快取" : source === "stale-cache" ? "離線／舊快取" : "線上資料";
+  const sourceStatus = source === "cache" ? "本機快取" : source === "stale-cache" ? "離線／舊快取" : source === "local" ? "本機英漢詞庫" : "線上資料";
   panel.hidden = false;
   panel.innerHTML = `
     <div class="detail-header"><div><h2 class="detail-word">${escapeHtml(word)}</h2><div class="detail-sub"><span class="detail-source">${sourceStatus}</span>${allIpa.length ? `<span class="ipa-chip">${allIpa.length} 組音標</span>` : ""}</div></div><button class="tiny-button" data-action="speak" data-word="${escapeHtml(word)}">▶ 發音</button></div>
@@ -239,9 +266,19 @@ async function doSearch(rawWord) {
       renderLibrary();
     }
     renderDetail(result.payload, word, result.source, result.warning || "");
+    await attachKoReaderSupplement(word);
     $("#searchMessage").textContent = result.source === "stale-cache" ? "目前無法連線，顯示的是先前快取資料。" : "";
     addRecent(word);
   } catch (error) {
+    if (state.koreaderReady) {
+      renderDetail({ word, entries: [], source: {} }, word, "local");
+      await attachKoReaderSupplement(word);
+      if ($("#detailPanel .koreader-supplement")) {
+        $("#searchMessage").textContent = "目前無法連線；以下結果來自已安裝的本機英漢詞庫。";
+        addRecent(word);
+        return;
+      }
+    }
     $("#searchMessage").textContent = error.message || "查詢失敗，請稍後再試。";
     $("#detailPanel").hidden = false;
     $("#detailPanel").innerHTML = `<div class="empty-state">${escapeHtml(error.message || "查詢失敗")}</div>`;
@@ -258,12 +295,13 @@ async function toggleSave(word) {
     state.words = state.words.filter(item => item.key !== key);
     showToast("已從單字本移除");
   } else {
-    const record = { key, word, payload: state.currentPayload, note: "", categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+    const record = { key, word, payload: state.currentPayload, note: "", koreaderGloss: state.currentKoReaderGloss || "", koreaderGlossSource: "koreader-en-zh", categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     await idbPut("words", record);
     state.words.unshift(record);
     showToast("已加入單字本");
   }
   renderDetail(state.currentPayload, word, "cache");
+  await attachKoReaderSupplement(word);
   renderLibrary();
   renderPractice();
 }
@@ -287,6 +325,7 @@ async function saveNote(word) {
 
 function getMandarinGloss(record) {
   if (record.note?.trim()) return record.note.trim();
+  if (record.koreaderGloss?.trim()) return record.koreaderGloss.trim();
   if (!record.payload) return "";
   const senses = flattenFreeDictionaryPayload(record.payload);
   for (const sense of senses) {
@@ -527,6 +566,7 @@ async function openSavedWord(word) {
   switchView("search");
   renderDetail(record.payload, record.word, "cache");
   $("#searchInput").value = record.word;
+  await attachKoReaderSupplement(record.word);
 }
 
 async function removeSaved(word) {
@@ -608,6 +648,8 @@ function bindEvents() {
     renderLibrary();
     showToast("分類已更新");
   });
+  $("#koreaderImport").addEventListener("click", () => $("#koreaderZip").click());
+  $("#koreaderZip").addEventListener("change", event => importKoReaderDictionary(event.target.files?.[0]));
   $("#exportBackup").addEventListener("click", exportBackup);
   $("#settingsExport").addEventListener("click", exportBackup);
   const openImport = () => $("#importFile").click();

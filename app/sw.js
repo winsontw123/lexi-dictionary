@@ -1,8 +1,9 @@
-const CACHE_NAME = "lexi-app-shell-v08";
+const CACHE_NAME = "lexi-app-shell-v09";
 const SHELL = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./koreader-importer.js",
   "./manifest.webmanifest",
   "./icon.svg",
   "../diagnostics/lexi-v07/freedictionary-adapter.js"
