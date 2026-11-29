@@ -202,9 +202,8 @@ function translationHtml(sense) {
 
 function highlightHeadword(example) {
   const escaped = escapeHtml(example);
-  const rawWord = String(state.currentWord || "");
-  if (!rawWord) return escaped;
-  const word = rawWord.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+  const word = String(state.currentWord || "");
+  if (!word) return escaped;
   return escaped.replace(new RegExp(`(^|[^A-Za-z])(${word})(?=$|[^A-Za-z])`, "gi"), '$1<mark class="example-word">$2</mark>');
 }
 
