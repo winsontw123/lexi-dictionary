@@ -311,4 +311,174 @@ function renderLibrary() {
   list.innerHTML = words.map(record => {
     const gloss = getMandarinGloss(record) || "尚未補充中文筆記";
     const categories = (record.categories || []).map(id => state.categories.find(category => category.id === id)?.name).filter(Boolean);
-    return `<article class="word-row"><div class="word-row-main"><div class="word-row-title">${escapeHtml(record.word)}</div><div class="word-row-gloss">${escapeHtml(gloss)}</div><div class="word-row-meta">${categories.map(name => `<span class="mini-tag">${escapeHtml(name)}</span>`).join("")}<span class="mini-tag">${escapeHtml(record.level || "new")}</span></div><select class="select-control word-category-select" data-word-category="${escapeHtml(record.key)}" aria-label="設定 ${escapeHtml(record.word)} 的分類"><option value="">未分類</option>${state.categories.map(category => `<option value="${escapeHtml(category.id)}" ${(record.categories || []).includes(category.id) ? "selected" : ""}>${escapeHtml(category.name)}</option>`).join("")}</select></div><div class="word-row-actions"><button class="tiny-button" data-action="open-saved" data-word="${escapeHtml(record.
+    return `<article class="word-row"><div class="word-row-main"><div class="word-row-title">${escapeHtml(record.word)}</div><div class="word-row-gloss">${escapeHtml(gloss)}</div><div class="word-row-meta">${categories.map(name => `<span class="mini-tag">${escapeHtml(name)}</span>`).join("")}<span class="mini-tag">${escapeHtml(record.level || "new")}</span></div><select class="select-control word-category-select" data-word-category="${escapeHtml(record.key)}" aria-label="設定 ${escapeHtml(record.word)} 的分類"><option value="">未分類</option>${state.categories.map(category => `<option value="${escapeHtml(category.id)}" ${(record.categories || []).includes(category.id) ? "selected" : ""}>${escapeHtml(category.name)}</option>`).join("")}</select></div><div class="word-row-actions"><button class="tiny-button" data-action="open-saved" data-word="${escapeHtml(record.word)}">查看</button><button class="tiny-button danger-text" data-action="remove-saved" data-word="${escapeHtml(record.word)}">移除</button></div></article>`;
+  }).join("");
+}
+
+async function createCategory() {
+  const name = window.prompt("分類名稱（例如：段考一、閱讀常見字）")?.trim();
+  if (!name) return;
+  if (state.categories.some(category => category.name.toLowerCase() === name.toLowerCase())) {
+    showToast("這個分類已存在");
+    return;
+  }
+  const categoryId = globalThis.crypto?.randomUUID ? crypto.randomUUID() : `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const category = { id: `cat-${categoryId}`, name, createdAt: Date.now() };
+  await idbPut("categories", category);
+  state.categories.push(category);
+  renderLibrary();
+  showToast("分類已建立");
+}
+
+async function manualAdd() {
+  const raw = window.prompt("輸入要加入單字本的英文單字");
+  const word = normalizeWord(raw);
+  if (!word) return;
+  if (!/^[a-z][a-z' -]*$/i.test(word)) {
+    showToast("請輸入英文單字或片語");
+    return;
+  }
+  const key = word;
+  if (state.words.some(item => item.key === key)) {
+    showToast("這個單字已在單字本中");
+    return;
+  }
+  const note = window.prompt("中文意思或個人筆記（可留空）") || "";
+  const record = { key, word, payload: null, note: note.trim(), categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+  await idbPut("words", record);
+  state.words.unshift(record);
+  renderLibrary();
+  renderPractice();
+  showToast("已新增；查詢後可補上詞典資料");
+}
+
+async function exportBackup() {
+  const backup = {
+    format: "lexi-backup-v1",
+    exportedAt: new Date().toISOString(),
+    words: state.words,
+    categories: state.categories,
+    recent: state.recent
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `lexi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+  showToast("備份檔已匯出");
+}
+
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    const backup = JSON.parse(await file.text());
+    if (backup.format !== "lexi-backup-v1" || !Array.isArray(backup.words) || !Array.isArray(backup.categories)) {
+      throw new Error("檔案格式不符合 Lexi 備份格式。");
+    }
+    const existing = new Map(state.words.map(record => [record.key, record]));
+    for (const imported of backup.words) {
+      const word = normalizeWord(imported.word || imported.key);
+      if (!word) continue;
+      const key = normalizeWord(imported.key || word);
+      const current = existing.get(key);
+      const newer = !current || (imported.updatedAt || imported.createdAt || 0) >= (current.updatedAt || current.createdAt || 0);
+      if (newer) await idbPut("words", { ...imported, key, word, categories: Array.isArray(imported.categories) ? imported.categories : [] });
+    }
+    const categoryIds = new Set(state.categories.map(item => item.id));
+    for (const category of backup.categories) {
+      if (category?.id && category?.name && !categoryIds.has(category.id)) await idbPut("categories", category);
+    }
+    for (const item of Array.isArray(backup.recent) ? backup.recent : []) {
+      const key = normalizeWord(item.word || item.key);
+      if (key) {
+        const current = await idbGet("recent", key);
+        if (!current || (item.at || 0) > (current.at || 0)) await idbPut("recent", { ...item, key, word: item.word || key });
+      }
+    }
+    state.words = await idbGetAll("words");
+    state.categories = await idbGetAll("categories");
+    state.recent = await idbGetAll("recent");
+    state.recent.sort((a, b) => b.at - a.at);
+    state.recent = state.recent.slice(0, 8);
+    renderRecent();
+    renderLibrary();
+    renderPractice();
+    showToast("備份已匯入（以較新的資料為準）");
+  } catch (error) {
+    showToast(error.message || "匯入失敗");
+  } finally {
+    $("#importFile").value = "";
+  }
+}
+
+function practiceRecords() {
+  return [...state.words].sort((a, b) => (a.word || "").localeCompare(b.word || ""));
+}
+
+function renderCard() {
+  const area = $("#flashcardArea");
+  const records = practiceRecords();
+  $("#cardProgress").textContent = records.length ? `${state.cardIndex + 1} / ${records.length}` : "0 / 0";
+  if (!records.length) {
+    area.innerHTML = '<div class="empty-state">先在單字本加入一些單字。</div>';
+    return;
+  }
+  state.cardIndex = state.cardIndex % records.length;
+  const record = records[state.cardIndex];
+  const gloss = getMandarinGloss(record);
+  area.innerHTML = `<div class="flashcard"><span class="eyebrow">${state.cardRevealed ? "ANSWER" : "RECALL"}</span><div class="flashcard-word">${escapeHtml(record.word)}</div>${state.cardRevealed ? `<div class="flashcard-answer">${escapeHtml(gloss || "尚未補充中文意思")}</div><span class="flashcard-hint">${escapeHtml(record.note ? "個人筆記" : "來源翻譯／尚無翻譯")}</span>` : '<span class="flashcard-hint">先回想中文意思，再翻開答案</span>'}</div><div class="flashcard-controls"><button class="secondary-button" data-action="card-prev">上一張</button><button class="primary-button" data-action="card-reveal">${state.cardRevealed ? "隱藏答案" : "翻開答案"}</button><button class="secondary-button" data-action="card-next">下一張</button></div><div class="flashcard-controls"><button class="tiny-button" data-action="card-level" data-level="learning">標記：學習中</button><button class="tiny-button" data-action="card-level" data-level="known">標記：熟悉</button></div>`;
+}
+
+function startQuiz() {
+  const pool = practiceRecords().map(record => ({ record, gloss: getMandarinGloss(record) })).filter(item => item.gloss);
+  if (pool.length < 2) {
+    state.quiz = [];
+    renderQuiz();
+    return;
+  }
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  state.quiz = shuffled.map(item => {
+    const distractors = shuffled.filter(other => other.record.key !== item.record.key && other.gloss !== item.gloss).sort(() => Math.random() - 0.5).slice(0, 3);
+    const options = [item, ...distractors].sort(() => Math.random() - 0.5);
+    return { ...item, options, correctKey: item.record.key };
+  });
+  state.quizIndex = 0;
+  state.quizAnswered = false;
+  state.quizScore = 0;
+  state.quizChoice = null;
+  renderQuiz();
+}
+
+function renderQuiz() {
+  const area = $("#quizArea");
+  if (state.quiz.length < 2) {
+    $("#quizProgress").textContent = "";
+    area.innerHTML = '<div class="empty-state">至少需要 2 個有中文提示的單字才能開始測驗。可先補充個人筆記，或收藏有中文翻譯的詞條。<br><button class="secondary-button" data-action="quiz-restart">重新檢查</button></div>';
+    return;
+  }
+  if (state.quizIndex >= state.quiz.length) {
+    $("#quizProgress").textContent = `${state.quiz.length} / ${state.quiz.length}`;
+    area.innerHTML = `<div class="empty-state"><strong>本輪完成</strong><p>答對 ${state.quizScore} / ${state.quiz.length} 題。</p><button class="primary-button" data-action="quiz-restart">再測一次</button></div>`;
+    return;
+  }
+  const question = state.quiz[state.quizIndex];
+  $("#quizProgress").textContent = `${state.quizIndex + 1} / ${state.quiz.length}`;
+  area.innerHTML = `<div class="quiz-question"><p class="eyebrow">請選出最符合的中文意思</p><div class="quiz-word">${escapeHtml(question.record.word)}</div>${question.options.map(option => {
+    const isCorrect = option.record.key === question.correctKey;
+    const className = state.quizAnswered && isCorrect ? "correct" : state.quizAnswered && option.record.key === state.quizChoice ? "wrong" : "";
+    return `<button class="quiz-option ${className}" data-action="quiz-answer" data-key="${escapeHtml(option.record.key)}" ${state.quizAnswered ? "disabled" : ""}>${escapeHtml(option.gloss)}</button>`;
+  }).join("")}${state.quizAnswered ? `<p class="search-message">${state.quizChoice === question.correctKey ? "答對了。" : `正確答案：${escapeHtml(question.gloss)}`}</p><button class="primary-button" data-action="quiz-next">${state.quizIndex === state.quiz.length - 1 ? "查看結果" : "下一題"}</button>` : ""}</div>`;
+}
+
+function renderPractice() {
+  $("#cardsPanel").hidden = state.activePractice !== "cards";
+  $("#quizPanel").hidden = state.activePractice !== "quiz";
+  $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === state.activePractice));
+  renderCard();
+  if (state.activePractice === "quiz" && !state.quiz.length) startQuiz();
+  else renderQuiz();
+}
