@@ -1,5 +1,5 @@
 const ORIGIN = "https://winsontw123.github.io";
-const MAX_BODY_BYTES = 16_000;
+const MAX_BODY_BYTES = 40_000;
 
 const ASK_SCHEMA = {
   type: "object",
@@ -222,9 +222,9 @@ async function handleAI(request, env, origin) {
     if (!body.prompt || body.prompt.length > 3500) return json({ error: "問題不可空白，且請控制在 3,500 字內。" }, 400, origin);
     body.mode = String(body.mode || "explain");
     body.context = String(body.context || "").slice(0, 5000);
-    body.history = Array.isArray(body.history) ? body.history.slice(-8).map(x => ({
+    body.history = Array.isArray(body.history) ? body.history.slice(-4).map(x => ({
       role: x.role === "assistant" ? "assistant" : "user",
-      content: String(x.content || "").slice(0, 1200)
+      content: String(x.content || "").slice(0, 1000)
     })) : [];
   }
   if (task === "translate") {
