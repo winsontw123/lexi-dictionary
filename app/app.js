@@ -671,7 +671,7 @@ async function localPrefixSuggestions(prefix){
   const found=state.words.filter(w=>w.word?.toLowerCase().startsWith(prefix)).map(w=>w.word);
   if(state.koreaderReady){
     for(const storeName of ['koreaderEntries','koreaderAliases']){
-      try{const rows=await new Promise((resolve,reject)=>{const tx=state.db.transaction(storeName,'readonly'),index=tx.objectStore(storeName).index('wordKey'),request=index.openCursor(IDBKeyRange.bound(prefix,prefix+'\\uffff'));const out=[];request.onsuccess=()=>{const cursor=request.result;if(cursor&&out.length<16){out.push(cursor.value.word);cursor.continue();}else resolve(out);};request.onerror=()=>reject(request.error);});found.push(...rows);}catch{}
+      try{const rows=await new Promise((resolve,reject)=>{const tx=state.db.transaction(storeName,'readonly'),index=tx.objectStore(storeName).index('wordKey'),request=index.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));const out=[];request.onsuccess=()=>{const cursor=request.result;if(cursor&&out.length<16){out.push(cursor.value.word);cursor.continue();}else resolve(out);};request.onerror=()=>reject(request.error);});found.push(...rows);}catch{}
     }
   }
   return [...new Set(found.filter(w=>w&&w.toLowerCase().startsWith(prefix)))].slice(0,12);
