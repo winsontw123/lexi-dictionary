@@ -1,0 +1,49 @@
+# Lexi AI setup
+
+Lexi's AI features use a small Cloudflare Worker as a private gateway to the OpenAI Responses API. The browser never receives the OpenAI API key.
+
+## What it provides
+
+- English questions, grammar explanations, sentence analysis, and translation.
+- AI-generated English cloze passages with four options per blank, answer explanations, and distractor explanations.
+- AI-assisted Chinese glosses when the dictionary and installed KOReader dictionary do not provide Chinese.
+- Local caching of AI word translations in the existing IndexedDB database.
+
+The default model is \`gpt-6-luna\`, selected for low-cost, bounded tasks. You can change \`OPENAI_MODEL\` in \`wrangler.toml\` to another supported Responses API model after evaluating quality. The current source uses Structured Outputs and validates cloze structure before returning it.
+
+## Deploy the Worker
+
+This step requires the site owner to use their own Cloudflare account and OpenAI API account. It is intentionally not performed by the repository code.
+
+1. Install Node.js and Wrangler, then sign in to Cloudflare:
+   \`npm install -g wrangler\`
+   \`wrangler login\`
+2. From this directory, set the two secrets. Generate a random access token with at least 32 random bytes; use the same token in Lexi's Settings:
+   \`npx wrangler secret put OPENAI_API_KEY\`
+   \`npx wrangler secret put LEXI_ACCESS_TOKEN\`
+3. Deploy:
+   \`npx wrangler deploy\`
+4. Copy the resulting Worker URL (for example, \`https://lexi-ai.<your-subdomain>.workers.dev\`).
+5. In Lexi, open **設定 → AI 英文助理**, enter the Worker URL and the same access token, save, then test the connection.
+
+Do not commit API keys or access tokens to Git. Do not paste them into source files, issues, or pull requests.
+
+## Usage and cost controls
+
+- The Worker checks a private bearer token before processing any request.
+- It only accepts the configured GitHub Pages origin.
+- Request size and text lengths are bounded.
+- Cloudflare's approximate rate limiter is set to 8 weighted units per 60 seconds; cloze generation consumes 3 units.
+- Model output is capped per task.
+- OpenAI API charges are separate from a ChatGPT subscription. Set an API project budget/usage alert before enabling the service. Cloudflare Workers Free currently includes up to 100,000 requests per day, subject to Cloudflare's current limits.
+- Rate limits are approximate and local to Cloudflare locations, not a strict global spending cap. Provider-side usage controls remain important.
+
+## Data and privacy
+
+The Worker forwards only the current task payload and a short in-memory conversation history to OpenAI. It does not write user prompts to a database. The app stores the Worker URL and access token in the current browser's local storage; the token is not included in the GitHub repository. AI word translations are cached in the existing local IndexedDB store and included in Lexi backups only if the word record is exported.
+
+The Worker does not provide user accounts or public multi-user authentication. Treat this as a personal-use deployment. Do not share the access token publicly. A public multi-user product would need real user authentication, per-user quotas, abuse controls, and a privacy policy.
+
+## Quality limitations
+
+AI-generated explanations and cloze questions can still be wrong. Structured Outputs guarantees the response shape, not linguistic correctness. The Worker checks that each cloze item has four distinct options, that its answer is among them, and that the passage contains the matching numbered blank. It cannot mathematically prove that only one answer is linguistically defensible. Review generated items before treating them as formal assessment material.
