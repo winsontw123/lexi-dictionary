@@ -749,7 +749,7 @@ function renderAIConversation(){
 }
 async function runAIAsk(){
   const input=$("#aiPrompt"),button=$("#aiAskButton"),prompt=input.value.trim();if(!prompt)return;
-  const history=state.aiConversation.slice(-8).map(x=>({role:x.role,content:x.content}));
+  const history=state.aiConversation.slice(-4).map(x=>({role:x.role,content:String(x.content||'').slice(0,1000)}));
   state.aiConversation.push({role:"user",content:prompt});renderAIConversation();input.value="";button.disabled=true;button.textContent="思考中…";
   try{
     const result=await callLexiAI("ask",{prompt,mode:$("#aiTaskMode").value,history,context:state.aiContext||""});
