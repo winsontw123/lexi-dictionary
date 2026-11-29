@@ -99,7 +99,9 @@ async function loadState() {
   renderLibrary();
   renderRecent();
   renderPractice();
-  const quizCategory=$("#quizCategory"); if(quizCategory){const selected=quizCategory.value||"all";quizCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;quizCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";updateQuizPoolInfo();}
+  const quizCategory=$("#quizCategory"); if(quizCategory){const selected=quizCategory.value||"all";quizCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;quizCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";}
+  const cardCategory=$("#cardCategory"); if(cardCategory){const selected=cardCategory.value||"all";cardCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;cardCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";}
+  updateQuizPoolInfo();
 }
 
 function setConnectionStatus() {
@@ -200,8 +202,9 @@ function translationHtml(sense) {
 
 function highlightHeadword(example) {
   const escaped = escapeHtml(example);
-  const word = escapeHtml(state.currentWord || "").replace(/[.*+?^${}()|[\]\\]/g, "\\function renderSense(sense, index, depth = 0) {");
-  if (!word) return escaped;
+  const rawWord = String(state.currentWord || "");
+  if (!rawWord) return escaped;
+  const word = rawWord.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
   return escaped.replace(new RegExp(`(^|[^A-Za-z])(${word})(?=$|[^A-Za-z])`, "gi"), '$1<mark class="example-word">$2</mark>');
 }
 
@@ -649,7 +652,7 @@ function bindEvents() {
   $("#quickLookupClose").addEventListener("click",()=>{quickBackdrop.hidden=true;});
   quickBackdrop.addEventListener("click",event=>{if(event.target===quickBackdrop)quickBackdrop.hidden=true;});
   $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;switchView("search");$("#searchInput").value=value;doSearch(value);});
-  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){$("#quizSetup").hidden=true;$("#quizRun").hidden=false;}});
+  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){$("#quizSetup").hidden=true;$("#quizRun").hidden=false;}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
   $("#quizExit").addEventListener("click",()=>{$("#quizRun").hidden=true;$("#quizSetup").hidden=false;});
   $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
   $("#quizCount").addEventListener("change",updateQuizPoolInfo);
@@ -688,6 +691,9 @@ function bindEvents() {
   $("#importBackup").addEventListener("click", openImport);
   $("#settingsImport").addEventListener("click", openImport);
   $("#importFile").addEventListener("change", event => importBackup(event.target.files?.[0]));
+  const flashArea=$("#flashcardArea");let touchStartX=0;
+  flashArea.addEventListener("touchstart",event=>{touchStartX=event.changedTouches[0].clientX;},{passive:true});
+  flashArea.addEventListener("touchend",event=>{const dx=event.changedTouches[0].clientX-touchStartX;if(Math.abs(dx)>55){const records=practiceRecords();if(records.length){state.cardIndex=(state.cardIndex+(dx<0?1:-1)+records.length)%records.length;state.cardRevealed=false;renderCard();}}},{passive:true});
   $("#themeToggle").addEventListener("click", () => {
     document.body.classList.toggle("dark");
     localStorage.setItem("lexi-theme", document.body.classList.contains("dark") ? "dark" : "light");
