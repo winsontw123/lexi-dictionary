@@ -146,9 +146,9 @@ async function fetchPayload(word) {
     const response = await fetch(`${API_BASE}${encodeURIComponent(word)}?translations=true`, {
       headers: { Accept: "application/json" }
     });
-    if (!response.ok) throw new Error(`詞典服務回應 ${response.status}`);
+    if (!response.ok) throw new Error(`字典服務回應 ${response.status}`);
     const payload = await response.json();
-    if (!payload || !Array.isArray(payload.entries)) throw new Error("詞典回傳的資料格式不正確。");
+    if (!payload || !Array.isArray(payload.entries)) throw new Error("字典回傳的資料格式不正確。");
     await idbPut("cache", { key: word, payload, savedAt: Date.now() });
     return { payload, source: "network" };
   } catch (error) {
@@ -160,7 +160,7 @@ async function fetchPayload(word) {
 function translationHtml(sense) {
   const translations = (sense.translations || []).map(classifyChineseTranslation).filter(Boolean);
   const groups = [
-    ["普通話", translations.filter(item => item.languageFamily === "mandarin")],
+    ["國語（Mandarin）", translations.filter(item => item.languageFamily === "mandarin")],
     ["粵語", translations.filter(item => item.languageFamily === "cantonese")],
     ["中文（語言／字體未標明）", translations.filter(item => item.languageFamily === "chinese-unspecified")]
   ];
@@ -176,9 +176,9 @@ function renderSense(sense, index, depth = 0) {
   ).join("");
   const synonyms = (sense.synonyms || []).slice(0, 8);
   const synonymHtml = synonyms.length
-    ? `<div class="translation-block"><span class="translation-label">近義詞</span><span class="translation-text">${synonyms.map(escapeHtml).join("、")}</span></div>` : "";
+    ? `<div class="translation-block"><span class="translation-label">同義詞</span><span class="translation-text">${synonyms.map(escapeHtml).join("、")}</span></div>` : "";
   const nested = (sense.subsenses || []).map((child, childIndex) => renderSense(child, `${index}.${childIndex}`, depth + 1)).join("");
-  return `<article class="sense"><span class="sense-number">${escapeHtml(index)}${depth ? " 子義" : ""}</span><p class="definition">${escapeHtml(sense.definition || "（來源未提供英文定義）")}</p><div class="definition-tags">${tags}</div>${translationHtml(sense)}${examples}${synonymHtml}${nested ? `<div class="nested-senses">${nested}</div>` : ""}</article>`;
+  return `<article class="sense"><span class="sense-number">${escapeHtml(index)}${depth ? " 次要詞義" : ""}</span><p class="definition">${escapeHtml(sense.definition || "（來源未提供英文定義）")}</p><div class="definition-tags">${tags}</div>${translationHtml(sense)}${examples}${synonymHtml}${nested ? `<div class="nested-senses">${nested}</div>` : ""}</article>`;
 }
 gs || []).join(" · "))}</small></span>`
   ).join("　");
@@ -199,7 +199,7 @@ function renderDetail(payload, word, source, warning = "") {
   const englishEntries = (payload.entries || []).filter(entry => !entry.language?.code || entry.language.code === "en");
   if (!englishEntries.length) {
     panel.hidden = false;
-    panel.innerHTML = `<div class="empty-state">找不到「${escapeHtml(word)}」的英文詞條。請確認拼字，或試試其他形式。</div>`;
+    panel.innerHTML = `<div class="empty-state">找不到「${escapeHtml(word)}」的英文單字資料。請確認拼字，或試試其他形式。</div>`;
     return;
   }
   const allIpa = englishEntries.flatMap(entry => entry.pronunciations || []).filter(item => item.type === "ipa");
