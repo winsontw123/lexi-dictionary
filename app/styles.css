@@ -167,3 +167,59 @@ button:active{transform:scale(.985)}
 .word-suggestions[hidden]{display:none!important}
 .word-suggestion{border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:7px 11px;font-size:13px;color:var(--text)}
 .word-suggestion:active{background:var(--accent-soft);border-color:var(--accent)}
+
+
+/* Lexi AI workspace */
+.ai-panel{margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.ai-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.ai-panel-heading h2{margin:2px 0 0;font-size:19px;font-weight:650}
+.ai-conversation{display:flex;flex-direction:column;gap:11px;max-height:56vh;overflow:auto;padding:2px 1px 12px}
+.ai-message{max-width:96%;padding:13px 14px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2)}
+.ai-message.user{align-self:flex-end;max-width:88%;background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 25%,var(--line))}
+.ai-message.assistant{align-self:stretch}
+.ai-message-label{margin-bottom:7px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.08em}
+.ai-message p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.75}
+.ai-message .ai-answer-text{font-size:14px}
+.ai-answer-section{padding-top:9px;margin-top:9px;border-top:1px solid var(--line)}
+.ai-answer-section h4{margin:0 0 5px;font-size:12px}
+.ai-example-card{margin-top:9px;padding:10px 11px;border-radius:10px;background:var(--surface)}
+.ai-example-card p{margin:3px 0}
+.ai-chat-form{display:grid;gap:9px;border-top:1px solid var(--line);padding-top:13px}
+.ai-chat-form textarea,.ai-settings-card input,.ai-cloze-panel textarea{width:100%;min-height:44px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;resize:vertical}
+.ai-chat-form button{min-height:44px}
+.ai-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ai-cloze-result{display:grid;gap:10px;margin-top:15px}
+.ai-cloze-paper{padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2)}
+.ai-cloze-paper-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ai-cloze-paper-heading h3{margin:2px 0;font-size:16px}
+.ai-cloze-passage{margin:12px 0 7px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.95}
+.ai-cloze-question{padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.ai-cloze-question-title{margin-bottom:8px;font-size:12px;font-weight:700}
+.ai-cloze-options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ai-cloze-option{min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);text-align:left;font-size:12px;overflow-wrap:anywhere}
+.ai-cloze-option.correct{border-color:#6f9d7b;background:#eaf2ec;color:#315b40}
+.ai-cloze-option.wrong{border-color:#b77b73;background:#f6ecea;color:#8c4b45}
+body.dark .ai-cloze-option.correct{background:#263a2c;color:#c1dfc9}
+body.dark .ai-cloze-option.wrong{background:#3b2927;color:#e5b8b2}
+.ai-feedback{font-size:12px;font-weight:700;margin:10px 0 4px}
+.ai-feedback.correct{color:#4f805b}
+.ai-feedback.wrong{color:#a45d55}
+.ai-cloze-explanation{padding:9px 10px;margin-top:7px;border-radius:9px;background:var(--surface-2)}
+.ai-cloze-explanation p{margin:4px 0;font-size:12px;line-height:1.7}
+.ai-cloze-score{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--accent-soft)}
+.ai-cloze-score p{margin:6px 0 10px}
+.ai-settings-card input{min-height:43px}
+.ai-settings-card .setup-field{margin:12px 0}
+.ai-translation-supplement{margin:18px 0;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.ai-translation-item{padding:10px 0;border-top:1px solid var(--line)}
+.ai-translation-item:first-of-type{border-top:0}
+.ai-translation-title{font-size:11px;font-weight:700;color:var(--muted)}
+.ai-translation-gloss{margin:4px 0;color:var(--accent);font-size:15px;font-weight:650}
+.ai-translation-item .muted{margin:4px 0}
+.ai-example{margin:7px 0 3px;font-size:13px;line-height:1.7}
+@media(max-width:520px){
+  .ai-panel{padding:14px;border-radius:14px}
+  .ai-form-grid{gap:8px}
+  .ai-cloze-options{grid-template-columns:1fr}
+  .ai-message{max-width:100%}
+}
