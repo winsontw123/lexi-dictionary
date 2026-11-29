@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f4f5f2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Lexi">
+  <meta name="description" content="Lexi 個人英文詞彙工具">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Lexi｜英文詞彙</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Lexi 首頁"><span class="brand-mark">L</span><span>LEXI</span></a>
+      <div class="top-actions">
+        <span id="connectionStatus" class="connection"><i></i><span>啟動中</span></span>
+        <button class="icon-button" id="themeToggle" aria-label="切換深色模式" title="切換主題">◐</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="view active" id="view-search">
+        <div class="intro">
+          <p class="eyebrow">ENGLISH WORKSPACE</p>
+          <h1>從單字開始。</h1>
+          <p class="muted intro-copy">查詢詞義、整理詞彙，逐步建立自己的英文資料庫。</p>
+        </div>
+        <form id="searchForm" class="search-form">
+          <span class="search-symbol" aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="輸入英文單字" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <button class="primary-button" id="searchButton" type="submit">查詢</button>
+        </form>
+        <div id="searchMessage" class="search-message" aria-live="polite"></div>
+        <section id="detailPanel" class="detail-panel" hidden></section>
+        <section class="recent-section" id="recentSection">
+          <div class="section-heading"><div><p class="eyebrow">HISTORY</p><h2>最近查詢</h2></div><button class="text-button" id="clearRecent">清除</button></div>
+          <div id="recentList" class="recent-list"><p class="muted small">尚無查詢紀錄。</p></div>
+        </section>
+        <section class="source-note"><strong>資料說明</strong><p>英文詞義資料來自 FreeDictionaryAPI（Wiktionary）。中文翻譯只在來源有提供時顯示；沒有中文翻譯的詞義不會由程式猜測。你可以加入單字本後自行補充筆記。</p></section>
+      </section>
+
+      <section class="view" id="view-library">
+        <div class="page-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1>單字本</h1><p class="muted" id="libraryCount">0 個單字</p></div><button class="primary-button" id="manualAdd">＋ 新增</button></div>
+        <div class="library-toolbar">
+          <select id="categoryFilter" class="select-control" aria-label="依分類篩選"><option value="all">全部分類</option></select>
+          <button class="secondary-button" id="createCategory">新增分類</button>
+        </div>
+        <div class="data-toolbar">
+          <button class="text-button" id="exportBackup">匯出備份</button>
+          <button class="text-button" id="importBackup">匯入備份</button>
+          <input id="importFile" type="file" accept="application/json,.json" hidden>
+        </div>
+        <div id="libraryList" class="library-list"><div class="empty-state">單字本目前是空的。查詢單字後，按下「加入單字本」即可收藏。</div></div>
+      </section>
+
+      <section class="view" id="view-practice">
+        <div class="page-heading"><div><p class="eyebrow">ACTIVE RECALL</p><h1>練習</h1><p class="muted">使用已收藏的單字進行回想與測驗。</p></div></div>
+        <div class="practice-tabs"><button class="tab-button active" data-practice="cards">單字卡</button><button class="tab-button" data-practice="quiz">選擇測驗</button></div>
+        <section id="cardsPanel" class="practice-panel">
+          <div class="row-between"><span class="eyebrow">FLASHCARDS</span><span class="muted small" id="cardProgress">0 / 0</span></div>
+          <div id="flashcardArea" class="flashcard-area"><div class="empty-state">先在單字本加入一些單字。</div></div>
+        </section>
+        <section id="quizPanel" class="practice-panel" hidden>
+          <div class="row-between"><span class="eyebrow">QUICK QUIZ</span><span class="muted small" id="quizProgress"></span></div>
+          <div id="quizArea" class="quiz-area"><div class="empty-state">至少需要 2 個有中文提示的單字才能開始測驗。</div></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-settings">
+        <div class="page-heading"><div><p class="eyebrow">PREFERENCES</p><h1>設定</h1><p class="muted">資料保存在目前裝置的瀏覽器中。</p></div></div>
+        <article class="settings-card"><h2>資料備份</h2><p class="muted">單字本、分類、個人筆記可匯出成 JSON。建議定期備份；清除 Safari 網站資料可能會移除本機資料。</p><div class="button-row"><button class="secondary-button" id="settingsExport">匯出備份</button><button class="secondary-button" id="settingsImport">匯入備份</button></div></article>
+        <article class="settings-card"><h2>發音</h2><p class="muted">使用 iPhone / 瀏覽器提供的英文系統語音，不是字典原生錄音。預設優先選用英式英文語音。</p></article>
+        <article class="settings-card"><h2>資料來源與授權</h2><p class="muted">FreeDictionaryAPI 的詞條來源資訊會隨查詢結果保留。相關 Wiktionary 衍生內容依 CC BY-SA 4.0 授權；查看詞條時可開啟原始來源頁。</p><a class="plain-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0 授權說明 ↗</a></article>
+        <p class="version-note">LEXI · DATA LAYER 0.8 · PERSONAL BETA</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="主要導覽">
+      <button class="nav-button active" data-view="search"><span class="nav-icon">⌕</span><span>查詢</span></button>
+      <button class="nav-button" data-view="library"><span class="nav-icon">▤</span><span>單字本</span></button>
+      <button class="nav-button" data-view="practice"><span class="nav-icon">◇</span><span>練習</span></button>
+      <button class="nav-button" data-view="settings"><span class="nav-icon">⚙</span><span>設定</span></button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
