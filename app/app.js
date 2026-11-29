@@ -6,7 +6,7 @@ import {
 import { readKoReaderArchive, parseStarDictIndexBatches, parseStarDictSynonymBatches, renderKoReaderHtml } from "./koreader-importer.js";
 
 const DB_NAME = "lexi-personal-v08";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const API_BASE = "https://freedictionaryapi.com/api/v1/entries/en/";
 const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -16,6 +16,9 @@ const state = {
   db: null,
   words: [],
   categories: [],
+  collections: [],
+  activeCollectionId: "",
+  selectionMode: false,
   recent: [],
   activeView: "search",
   activePractice: "cards",
@@ -23,6 +26,7 @@ const state = {
   currentWord: "",
   currentPayload: null,
   currentKoReaderGloss: "",
+  currentMachineGloss: "",
   koreaderReady: false,
   koreaderMeta: null,
   cardIndex: 0,
@@ -32,7 +36,6 @@ const state = {
   quizAnswered: false,
   quizScore: 0,
   quizChoice: null,
-  quizType: "vocab",
   selectedWords: new Set(),
   viewHistory: []
 };
@@ -62,6 +65,7 @@ function openDatabase() {
       const db = request.result;
       if (!db.objectStoreNames.contains("words")) db.createObjectStore("words", { keyPath: "key" });
       if (!db.objectStoreNames.contains("categories")) db.createObjectStore("categories", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("collections")) db.createObjectStore("collections", { keyPath: "id" });
       if (!db.objectStoreNames.contains("recent")) db.createObjectStore("recent", { keyPath: "key" });
       if (!db.objectStoreNames.contains("cache")) db.createObjectStore("cache", { keyPath: "key" });
       if (!db.objectStoreNames.contains("koreaderEntries")) { const entries=db.createObjectStore("koreaderEntries",{keyPath:"entryIndex"}); entries.createIndex("wordKey","wordKey",{unique:false}); }
@@ -91,21 +95,18 @@ const idbPut = (store, value) => idbRequest(store, "readwrite", objectStore => o
 const idbDelete = (store, key) => idbRequest(store, "readwrite", objectStore => objectStore.delete(key));
 const idbClear = store => idbRequest(store, "readwrite", objectStore => objectStore.clear());
 
-async function loadState() {
-  [state.words, state.categories, state.recent] = await Promise.all([
-    idbGetAll("words"), idbGetAll("categories"), idbGetAll("recent")
-  ]);
-  state.words.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-  state.categories.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
-  state.recent.sort((a, b) => b.at - a.at);
-  await refreshKoReaderStatus();
-  if(state.koreaderReady) await enrichMissingLocalGlosses();
-  renderLibrary();
-  renderRecent();
-  renderPractice();
-  const quizCategory=$("#quizCategory"); if(quizCategory){const selected=quizCategory.value||"all";quizCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;quizCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";}
-  const cardCategory=$("#cardCategory"); if(cardCategory){const selected=cardCategory.value||"all";cardCategory.innerHTML=`<option value="all">全部單字</option>${state.categories.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("")}`;cardCategory.value=state.categories.some(c=>c.id===selected)?selected:"all";}
-  updateQuizPoolInfo();
+async function loadState(){
+  [state.words,state.categories,state.recent,state.collections]=await Promise.all([idbGetAll("words"),idbGetAll("categories"),idbGetAll("recent"),idbGetAll("collections")]);
+  if(!state.collections.length){const legacy={id:"collection-default",name:"我的單字本",createdAt:Date.now()};await idbPut("collections",legacy);state.collections=[legacy];}
+  state.collections.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+  state.activeCollectionId=state.collections.some(c=>c.id===state.activeCollectionId)?state.activeCollectionId:state.collections[0].id;
+  let migrated=false;
+  state.categories=state.categories.map(c=>{if(!c.collectionId){migrated=true;return {...c,collectionId:state.activeCollectionId};}return c;});
+  state.words=state.words.map(w=>{if(!Array.isArray(w.collectionIds)||!w.collectionIds.length){migrated=true;return {...w,collectionIds:[state.activeCollectionId]};}return w;});
+  if(migrated)await Promise.all([...state.categories.map(x=>idbPut("categories",x)),...state.words.map(x=>idbPut("words",x))]);
+  state.words.sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0));state.categories.sort((a,b)=>a.name.localeCompare(b.name,"zh-Hant"));state.recent.sort((a,b)=>b.at-a.at);
+  await refreshKoReaderStatus();if(state.koreaderReady)await enrichMissingLocalGlosses();
+  renderCollectionSelectors();renderLibrary();renderRecent();renderPractice();updateQuizPoolInfo();
 }
 
 function setConnectionStatus() {
@@ -188,7 +189,7 @@ async function enrichMissingLocalGlosses(){
   }
 }
 async function lookupKoReaderEntries(word){if(!state.koreaderReady||!state.koreaderMeta?.dictionaryBlob)return [];const key=normalizeWord(word);let rows=await idbGetAllByIndex("koreaderEntries","wordKey",key),alias=false;if(!rows.length){const found=await idbGetAllByIndex("koreaderAliases","wordKey",key),ids=[...new Set(found.map(x=>x.targetIndex))];rows=(await Promise.all(ids.map(id=>idbGet("koreaderEntries",id)))).filter(Boolean);alias=true}const unique=new Map(rows.map(x=>[x.entryIndex,x])),blob=state.koreaderMeta.dictionaryBlob,out=[];for(const row of [...unique.values()].slice(0,12))out.push({...row,rawHtml:await blob.slice(row.offset,row.offset+row.size).text(),isAlias:alias});return out}
-async function attachKoReaderSupplement(word){const panel=$("#detailPanel");if(!panel||panel.hidden||!state.koreaderReady)return;panel.querySelector(".koreader-supplement")?.remove();const entries=await lookupKoReaderEntries(word);state.currentKoReaderGloss="";if(!entries.length)return;const html=entries.map((entry,i)=>{const r=renderKoReaderHtml(entry.rawHtml),label=entry.isAlias?"別名對應："+entry.word:entry.word,warn=r.unresolvedPlusCount?'<p class="koreader-mark-warning">來源仍有 '+r.unresolvedPlusCount+' 處未確認的 + 標記，已保留原樣。</p>':"";return '<article class="koreader-entry"><div class="koreader-entry-title">'+escapeHtml(label)+(entries.length>1?" · "+(i+1):"")+'</div><div class="koreader-content">'+r.html+'</div>'+warn+'</article>'}).join("");const first=renderKoReaderHtml(entries[0].rawHtml),gloss=first.boldGlosses.find(x=>x.display.trim())?.display.trim()||"";state.currentKoReaderGloss=gloss;const saved=state.words.find(x=>x.key===normalizeWord(word));if(saved&&gloss&&!saved.note?.trim()&&saved.koreaderGloss!==gloss){const updated={...saved,koreaderGloss:gloss,koreaderGlossSource:"koreader-en-zh",updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary()}const credit='<p class="koreader-attribution">來源：<a href="https://github.com/koreader-dicts" target="_blank" rel="noopener">koreader-dicts en-zh</a> · CC BY-SA 4.0。部分詞條混合繁體／簡體，Lexi 保留原文。僅對 +的、+地 作可逆的顯示正規化。</p>';const section=document.createElement("section");section.className="koreader-supplement";section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">SECONDARY BILINGUAL SOURCE</p><h3>中英詞典補充</h3></div><span class="koreader-badge">本機資料</span></div>'+html+credit;const source=panel.querySelector(".attribution");if(source)source.before(section);else panel.append(section)}
+async function attachKoReaderSupplement(word){const panel=$("#detailPanel");if(!panel||panel.hidden||!state.koreaderReady)return;panel.querySelector(".koreader-supplement")?.remove();const saved=state.words.find(x=>x.key===normalizeWord(word));state.currentKoReaderGloss=saved?.koreaderGloss||"";const entries=await lookupKoReaderEntries(word);if(!entries.length)return;const html=entries.map((entry,i)=>{const r=renderKoReaderHtml(entry.rawHtml),label=entry.isAlias?"別名對應："+entry.word:entry.word,warn=r.unresolvedPlusCount?'<p class="koreader-mark-warning">來源仍有 '+r.unresolvedPlusCount+' 處未確認的 + 標記，已保留原樣。</p>':"";return '<article class="koreader-entry"><div class="koreader-entry-title">'+escapeHtml(label)+(entries.length>1?" · "+(i+1):"")+'</div><div class="koreader-content">'+r.html+'</div>'+warn+'</article>'}).join("");const glosses=[...new Set(entries.flatMap(entry=>renderKoReaderHtml(entry.rawHtml).boldGlosses.map(x=>x.display.trim()).filter(Boolean)))],gloss=glosses.join("；");state.currentKoReaderGloss=gloss||state.currentKoReaderGloss;if(saved&&gloss&&!saved.note?.trim()&&saved.koreaderGloss!==gloss){const updated={...saved,koreaderGloss:gloss,koreaderGlossSource:"koreader-en-zh",updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary()}const credit='<p class="koreader-attribution">來源：<a href="https://github.com/koreader-dicts" target="_blank" rel="noopener">koreader-dicts en-zh</a> · CC BY-SA 4.0。部分詞條混合繁體／簡體，Lexi 保留原文。僅對 +的、+地 作可逆的顯示正規化。</p>';const section=document.createElement("section");section.className="koreader-supplement";section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">SECONDARY BILINGUAL SOURCE</p><h3>中英詞典補充</h3></div><span class="koreader-badge">本機資料</span></div>'+html+credit;const source=panel.querySelector(".attribution");if(source)source.before(section);else panel.append(section)}
 
 async function fetchPayload(word) {
   const cached = await idbGet("cache", word).catch(() => null);
@@ -258,7 +259,7 @@ function renderEntry(entry) {
 }
 
 function isSaved(word) {
-  return state.words.some(item => item.key === normalizeWord(word));
+  return state.words.some(item => item.key === normalizeWord(word) && (item.collectionIds||[]).includes(state.activeCollectionId));
 }
 
 function renderDetail(payload, word, source, warning = "") {
@@ -274,7 +275,7 @@ function renderDetail(payload, word, source, warning = "") {
   const sourceStatus = source === "cache" ? "本機快取" : source === "stale-cache" ? "離線／舊快取" : source === "local" ? "本機英漢詞庫" : "線上資料";
   const senses = englishEntries.flatMap(entry => (entry.senses || []).map(sense => ({sense, pos:entry.partOfSpeech || "詞性未標明"})));
   const quick = senses.slice(0, 2).map(({sense,pos},i) => {
-    const gloss = (sense.translations || []).map(classifyChineseTranslation).filter(Boolean).map(x=>x.word)[0] || "";
+    const gloss = [...new Set((sense.translations || []).map(classifyChineseTranslation).filter(Boolean).map(x=>x.word))].join("；");
     return `<article class="quick-sense"><div class="quick-sense-meta"><span class="pos-tag">${escapeHtml(pos)}</span><span class="sense-number">詞義 ${i+1}</span></div><p class="quick-definition">${escapeHtml(sense.definition || "來源未提供英文定義")}</p>${gloss ? `<p class="quick-gloss">${escapeHtml(gloss)}</p>` : ""}</article>`;
   }).join("");
   const advanced = englishEntries.map(renderEntry).join("");
@@ -299,12 +300,27 @@ function renderDetail(payload, word, source, warning = "") {
       <textarea id="wordNote" class="note-editor" placeholder="可補充你想記住的中文意思、搭配詞或自己的例句。">${escapeHtml(saved?.note || "")}</textarea>
       <div class="detail-actions"><button class="secondary-button" data-action="save-note" data-word="${escapeHtml(word)}">儲存筆記</button></div>
     </details>
+    ${saved?.machineGloss ? `<p class="machine-gloss-inline muted small">機器翻譯參考：${escapeHtml(saved.machineGloss)}（僅供理解，不等同詞典釋義）</p>` : ""}
     <details class="detail-disclosure"><summary>進階詞義、例句與同義詞</summary>${advanced}${formsHtml}</details>
     <details class="detail-disclosure"><summary>資料來源與授權</summary><p class="attribution">資料來源：<a class="plain-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">Wiktionary 原始詞條 ↗</a>${license.name ? ` · 授權：${escapeHtml(license.name)}${license.url ? `（<a class="plain-link" href="${escapeHtml(license.url)}" target="_blank" rel="noopener">授權說明</a>）` : ""}` : ""}。詞義與翻譯依來源提供情況而異。</p></details>
   `;
 }
+async function attachMachineTranslation(word,payload){
+  const hasDictionaryChinese=flattenFreeDictionaryPayload(payload).some(s=>(s.chineseTranslations||[]).length);
+  if(hasDictionaryChinese||state.currentKoReaderGloss)return;
+  const panel=$('#detailPanel');if(!panel||panel.hidden)return;
+  try{
+    const key='mt-'+normalizeWord(word),cached=await idbGet('cache',key).catch(()=>null);let translated=cached?.translation;
+    if(!translated){const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(word)+'&langpair=en%7Czh-TW';const response=await fetch(url,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('翻譯服務暫時無法使用');const data=await response.json();translated=String(data?.responseData?.translatedText||'').trim();if(!translated||normalizeWord(translated)===normalizeWord(word)||data.responseStatus!==200)throw new Error('沒有取得可用的中文補充');await idbPut('cache',{key,translation:translated,savedAt:Date.now()}).catch(()=>{});}
+    state.currentMachineGloss=translated;
+    const existing=state.words.find(x=>x.key===normalizeWord(word));if(existing&&!existing.machineGloss){const updated={...existing,machineGloss:translated,machineGlossSource:'mymemory',updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary();}
+    const section=document.createElement('section');section.className='machine-translation-supplement';section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">MACHINE TRANSLATION</p><h3>機器翻譯參考</h3></div><span class="koreader-badge">補充</span></div><p>'+escapeHtml(translated)+'</p><p class="muted small">此結果由 MyMemory 機器翻譯提供，不是詞典釋義；單字可能有多種意思，請勿單獨依此判斷用法。</p><p class="muted small">來源：<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a></p>';panel.append(section);
+  }catch(error){console.info('Machine translation unavailable:',error.message);}
+}
 async function doSearch(rawWord) {
   const word = normalizeWord(rawWord);
+  state.currentMachineGloss = "";
+  state.currentKoReaderGloss = "";
   if (!word || !/^[a-z][a-z' -]*$/i.test(word)) {
     $("#searchHomeMessage").textContent = "請輸入英文字母組成的單字或片語。";
     return;
@@ -316,6 +332,8 @@ async function doSearch(rawWord) {
   $("#detailPanel").hidden = true;
   try {
     const result = await fetchPayload(word);
+    const validEntries=(result.payload.entries||[]).filter(entry=>(!entry.language?.code||entry.language.code==="en")&&(entry.senses||[]).length>0);
+    if(!validEntries.length) throw new Error("找不到「"+word+"」的有效英文詞條。請確認拼字；沒有查到就不會顯示其他單字。");
     const existing = state.words.find(item => item.key === word);
     if (existing && !existing.payload) {
       const updated = { ...existing, payload: result.payload, updatedAt: Date.now() };
@@ -325,6 +343,7 @@ async function doSearch(rawWord) {
     }
     renderDetail(result.payload, word, result.source, result.warning || "");
     await attachKoReaderSupplement(word);
+    await attachMachineTranslation(word,result.payload);
     $("#searchMessage").textContent = result.source === "stale-cache" ? "目前無法連線，顯示的是先前快取資料。" : "";
     addRecent(word);
   } catch (error) {
@@ -345,23 +364,13 @@ async function doSearch(rawWord) {
   }
 }
 
-async function toggleSave(word) {
-  const key = normalizeWord(word);
-  const existing = state.words.find(item => item.key === key);
-  if (existing) {
-    await idbDelete("words", key);
-    state.words = state.words.filter(item => item.key !== key);
-    showToast("已從單字本移除");
-  } else {
-    const record = { key, word, payload: state.currentPayload, note: "", koreaderGloss: state.currentKoReaderGloss || "", koreaderGlossSource: "koreader-en-zh", categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
-    await idbPut("words", record);
-    state.words.unshift(record);
-    showToast("已加入單字本");
-  }
-  renderDetail(state.currentPayload, word, "cache");
-  await attachKoReaderSupplement(word);
-  renderLibrary();
-  renderPractice();
+async function toggleSave(word){
+  const key=normalizeWord(word),existing=state.words.find(x=>x.key===key),inBook=existing&&(existing.collectionIds||[]).includes(state.activeCollectionId);
+  if(inBook){const updated={...existing,collectionIds:existing.collectionIds.filter(id=>id!==state.activeCollectionId),categories:(existing.categories||[]).filter(id=>collectionCategories().every(c=>c.id!==id)),updatedAt:Date.now()};
+    if(updated.collectionIds.length){await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}showToast('已從這本單字本移除');
+  }else if(existing){const updated={...existing,machineGloss:existing.machineGloss||state.currentMachineGloss||'',collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
+  }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',machineGloss:state.currentMachineGloss||'',koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
+  renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);renderLibrary();renderPractice();
 }
 
 async function saveNote(word) {
@@ -369,10 +378,10 @@ async function saveNote(word) {
   let record = state.words.find(item => item.key === key);
   const note = $("#wordNote")?.value.trim() || "";
   if (!record) {
-    record = { key, word, payload: state.currentPayload, note, categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+    record = { key, word, payload: state.currentPayload, note, machineGloss:state.currentMachineGloss||"", collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     state.words.unshift(record);
   } else {
-    record = { ...record, payload: state.currentPayload || record.payload, note, updatedAt: Date.now() };
+    record = { ...record, payload: state.currentPayload || record.payload, machineGloss:record.machineGloss||state.currentMachineGloss||'', collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
     state.words = state.words.map(item => item.key === key ? record : item);
   }
   await idbPut("words", record);
@@ -381,99 +390,78 @@ async function saveNote(word) {
   showToast(note ? "筆記已儲存" : "已清除筆記");
 }
 
-function getMandarinGloss(record) {
-  if (record.note?.trim()) return record.note.trim();
-  if (record.koreaderGloss?.trim()) return record.koreaderGloss.trim();
-  if (!record.payload) return "";
-  const senses = flattenFreeDictionaryPayload(record.payload);
-  for (const sense of senses) {
-    const gloss = sense.mandarinTranslations?.[0]?.word || sense.chineseTranslations?.[0]?.word;
-    if (gloss) return gloss;
+function getMandarinGlosses(record){
+  const out=[];const add=value=>{const v=String(value||'').trim();if(v&&!out.includes(v))out.push(v);};
+  add(record.note);add(record.koreaderGloss);add(record.machineGloss);
+  if(record.payload)for(const sense of flattenFreeDictionaryPayload(record.payload)){for(const t of [...(sense.mandarinTranslations||[]),...(sense.unspecifiedChineseTranslations||[]),...(sense.chineseTranslations||[])])add(t.word);}
+  return out;
+}
+function getMandarinGloss(record){return getMandarinGlosses(record).join('；');}
+function collectionWords(id=state.activeCollectionId){return state.words.filter(w=>(w.collectionIds||[]).includes(id));}
+function collectionCategories(id=state.activeCollectionId){return state.categories.filter(c=>c.collectionId===id);}
+function renderCollectionSelectors(){
+  const opts=state.collections.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+  for(const id of ['collectionFilter','cardCollection','quizCollection']){const el=$('#'+id);if(!el)continue;const wanted=id==='collectionFilter'?state.activeCollectionId:(el.value||state.activeCollectionId);el.innerHTML=opts;el.value=state.collections.some(c=>c.id===wanted)?wanted:state.activeCollectionId;}
+  renderCategorySelectors();
+}
+function renderCategorySelectors(){
+  for(const [id,collectionId] of [['categoryFilter',state.activeCollectionId],['cardCategory',$('#cardCollection')?.value||state.activeCollectionId],['quizCategory',$('#quizCollection')?.value||state.activeCollectionId]]){
+    const el=$('#'+id);if(!el)continue;const cats=collectionCategories(collectionId),wanted=el.value||'all';
+    el.innerHTML='<option value="all">全部分類</option>'+cats.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');el.value=cats.some(c=>c.id===wanted)?wanted:'all';
   }
-  return "";
 }
 
-function getQuizPool(category, type) {
-  const records=state.words.filter(record=>category==="all"||(record.categories||[]).includes(category));
-  if(type==="cloze") return records.flatMap(record=>{
-    if(!record.payload)return [];
-    const examples=flattenFreeDictionaryPayload(record.payload).flatMap(sense=>sense.examples||[]);
-    const pattern=new RegExp("(^|[^A-Za-z])("+record.word+ ")(?=$|[^A-Za-z])","i");
-    const example=examples.find(text=>pattern.test(text));
-    return example?[{record,gloss:getMandarinGloss(record),example,pattern}]:[];
-  });
-  return records.map(record=>({record,gloss:getMandarinGloss(record)})).filter(item=>!!item.gloss);
+function getQuizPool(collectionId,category){return state.words.filter(w=>(w.collectionIds||[]).includes(collectionId)&&(category==='all'||(w.categories||[]).includes(category))).map(record=>({record,gloss:getMandarinGloss(record)})).filter(x=>!!x.gloss);}
+function updateQuizPoolInfo(){const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',pool=getQuizPool(id,cat),v=$('#quizCount')?.value||'10',wanted=v==='all'?pool.length:Number(v),info=$('#quizPoolInfo');if(info)info.textContent='目前這個範圍有 '+pool.length+' 個具有中文提示的單字。'+(pool.length<wanted?'不足 '+wanted+' 題，請增加單字或降低題數。':'本次將出 '+wanted+' 題。');const start=$('#quizStart');if(start)start.disabled=pool.length<2;}
+function renderLibrary(){
+  const wordsInBook=collectionWords();
+  const book=state.collections.find(c=>c.id===state.activeCollectionId);
+  $('#libraryCount').textContent=wordsInBook.length+' 個單字 · '+(book?.name||'單字本');
+  renderCollectionSelectors();
+  const filter=$('#categoryFilter'), cats=collectionCategories(), old=filter.value||'all';
+  filter.innerHTML='<option value="all">全部分類</option>'+cats.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.name)+'</option>').join('');
+  filter.value=cats.some(c=>c.id===old)?old:'all';
+  const words=wordsInBook.filter(w=>filter.value==='all'||(w.categories||[]).includes(filter.value));
+  const list=$('#libraryList');
+  if(!words.length){list.innerHTML='<div class="empty-state">這本單字本目前沒有符合條件的單字。查詢單字後，加入目前單字本即可收藏。</div>';updateSelectionUI();return;}
+  list.innerHTML=words.map(record=>{
+    const gloss=getMandarinGloss(record)||'中文待補充';
+    const tags=(record.categories||[]).map(id=>cats.find(c=>c.id===id)?.name).filter(Boolean);
+    const checked=state.selectedWords.has(record.key);
+    return '<article class="word-row '+(checked?'selected':'')+'" data-action="open-saved" data-word="'+escapeHtml(record.word)+'" tabindex="0" role="button" aria-label="開啟 '+escapeHtml(record.word)+' 詳細單字頁">'+
+      (state.selectionMode?'<input class="word-select" type="checkbox" data-select-word="'+escapeHtml(record.key)+'" aria-label="選取 '+escapeHtml(record.word)+'" '+(checked?'checked':'')+'>':'')+
+      '<div class="word-row-main"><div class="word-row-title">'+escapeHtml(record.word)+'</div><div class="word-row-gloss">'+escapeHtml(gloss)+'</div><div class="word-row-meta">'+tags.map(n=>'<span class="mini-tag">'+escapeHtml(n)+'</span>').join('')+'<span class="mini-tag">'+escapeHtml(record.level||'new')+'</span></div></div>'+
+      '<button class="tiny-button danger-text" data-action="remove-saved" data-word="'+escapeHtml(record.word)+'" aria-label="移除 '+escapeHtml(record.word)+'">移除</button></article>';
+  }).join(''); updateSelectionUI();
 }
-function updateQuizPoolInfo() {
-  const category=$("#quizCategory")?.value||"all";
-  const type=$("#quizType")?.value||"vocab";
-  const pool=getQuizPool(category,type);
-  const countValue=$("#quizCount")?.value||"10";
-  const wanted=countValue==="all"?pool.length:Number(countValue);
-  const info=$("#quizPoolInfo");
-  if(info) info.textContent=type==="cloze"
-    ? `目前有 ${pool.length} 個單字具有包含該單字的真實例句。${pool.length<wanted?`不足 ${wanted} 題，請增加有例句的單字或降低題數。`:`本次將出 ${wanted} 題。`}`
-    : `目前有 ${pool.length} 個單字具有中文提示。${pool.length<wanted?`不足 ${wanted} 題，請增加有中文的單字或降低題數。`:`本次將出 ${wanted} 題。`}`;
-  const start=$("#quizStart");if(start)start.disabled=pool.length<Math.max(2,wanted);
+function updateSelectionUI(){
+  const visible=[...document.querySelectorAll('[data-select-word]')], count=state.selectedWords.size;
+  $('#selectedCount').textContent='已選 '+count+' 個';
+  $('#selectionToolbar').hidden=!state.selectionMode;
+  $('#selectionToolbar').classList.toggle('has-selection',count>0);
+  $('#toggleSelection').textContent=state.selectionMode?'完成選取':'選取';
+  $('#selectAllWords').checked=visible.length>0&&visible.every(el=>state.selectedWords.has(el.dataset.selectWord));
 }
-function renderLibrary() {
-  $("#libraryCount").textContent = `${state.words.length} 個單字`;
-  const filter = $("#categoryFilter");
-  const selected = filter.value || "all";
-  filter.innerHTML = `<option value="all">全部分類</option>${state.categories.map(category => `<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;
-  filter.value = state.categories.some(item => item.id === selected) ? selected : "all";
-  const words = state.words.filter(item => filter.value === "all" || (item.categories || []).includes(filter.value));
-  for (const id of ["cardCategory","quizCategory"]) {
-    const select=$("#"+id);
-    if(select){const current=select.value||"all";select.innerHTML=`<option value="all">全部單字</option>${state.categories.map(category=>`<option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>`).join("")}`;select.value=state.categories.some(category=>category.id===current)?current:"all";}
-  }
-  updateQuizPoolInfo();
-  const list = $("#libraryList");
-  if (!words.length) {
-    list.innerHTML = '<div class="empty-state">目前沒有符合條件的單字。</div>';
-    updateSelectionUI();
-    return;
-  }
-  list.innerHTML = words.map(record => {
-    const gloss = getMandarinGloss(record) || "中文待補充";
-    const categories = (record.categories || []).map(id => state.categories.find(category => category.id === id)?.name).filter(Boolean);
-    const selectedWord = state.selectedWords.has(record.key);
-    return `<article class="word-row ${selectedWord?"selected":""}" data-action="open-saved" data-word="${escapeHtml(record.word)}" tabindex="0" role="button" aria-label="開啟 ${escapeHtml(record.word)} 詳細單字頁">
-      <input class="word-select" type="checkbox" data-select-word="${escapeHtml(record.key)}" aria-label="選取 ${escapeHtml(record.word)}" ${selectedWord?"checked":""}>
-      <div class="word-row-main"><div class="word-row-title">${escapeHtml(record.word)}</div><div class="word-row-gloss">${escapeHtml(gloss)}</div><div class="word-row-meta">${categories.map(name => `<span class="mini-tag">${escapeHtml(name)}</span>`).join("")}<span class="mini-tag">${escapeHtml(record.level || "new")}</span></div></div>
-      <button class="tiny-button danger-text" data-action="remove-saved" data-word="${escapeHtml(record.word)}" aria-label="移除 ${escapeHtml(record.word)}">移除</button>
-    </article>`;
-  }).join("");
-  updateSelectionUI();
+async function createCollection(){
+  const name=window.prompt('新單字本名稱（例如：學測核心字、閱讀單字）')?.trim();if(!name)return;
+  if(state.collections.some(c=>c.name.toLowerCase()===name.toLowerCase())){showToast('同名單字本已存在');return;}
+  const item={id:'collection-'+(crypto.randomUUID?.()||Date.now()),name,createdAt:Date.now()};
+  await idbPut('collections',item);state.collections.push(item);state.activeCollectionId=item.id;state.selectionMode=false;state.selectedWords.clear();
+  renderCollectionSelectors();$("#cardCollection").value=item.id;$("#quizCollection").value=item.id;renderCategorySelectors();renderLibrary();renderPractice();updateQuizPoolInfo();showToast('已建立單字本「'+name+'」');
 }
-function updateSelectionUI() {
-  const visible = [...document.querySelectorAll("[data-select-word]")];
-  const count = state.selectedWords.size;
-  $("#selectedCount").textContent = `已選 ${count} 個`;
-  $("#selectionToolbar").classList.toggle("has-selection", count > 0);
-  $("#selectAllWords").checked = visible.length > 0 && visible.every(input=>state.selectedWords.has(input.dataset.selectWord));
+async function createCategory(){
+  const book=state.collections.find(c=>c.id===state.activeCollectionId);
+  const name=window.prompt(state.selectedWords.size?'建立分類並加入已選取的 '+state.selectedWords.size+' 個單字：':'分類名稱（例如：段考一、閱讀常見字）')?.trim();if(!name)return;
+  if(collectionCategories().some(c=>c.name.toLowerCase()===name.toLowerCase())){showToast('這本單字本已有同名分類');return;}
+  const category={id:'cat-'+(crypto.randomUUID?.()||Date.now()),name,collectionId:state.activeCollectionId,createdAt:Date.now()};
+  await idbPut('categories',category);state.categories.push(category);
+  if(state.selectedWords.size){const selected=new Set(state.selectedWords);const updated=collectionWords().map(w=>selected.has(w.key)?{...w,categories:[...new Set([...(w.categories||[]),category.id])],updatedAt:Date.now()}:w);
+    await Promise.all(updated.filter(w=>selected.has(w.key)).map(w=>idbPut('words',w)));const map=new Map(updated.map(w=>[w.key,w]));state.words=state.words.map(w=>map.get(w.key)||w);
+    state.selectedWords.clear();showToast('已建立「'+name+'」，加入 '+selected.size+' 個單字');
+  }else showToast('已在「'+(book?.name||'單字本')+'」建立分類「'+name+'」');
+  renderCategorySelectors();renderLibrary();
 }
-async function createCategory() {
-  const name = window.prompt(state.selectedWords.size ? `建立分類，並將已選取的 ${state.selectedWords.size} 個單字加入此分類：` : "分類名稱（例如：段考一、閱讀常見字）")?.trim();
-  if (!name) return;
-  if (state.categories.some(category => category.name.toLowerCase() === name.toLowerCase())) {
-    showToast("這個分類已存在");
-    return;
-  }
-  const categoryId = globalThis.crypto?.randomUUID ? crypto.randomUUID() : `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const category = { id: `cat-${categoryId}`, name, createdAt: Date.now() };
-  await idbPut("categories", category);
-  state.categories.push(category);
-  if (state.selectedWords.size) {
-    const selected = new Set(state.selectedWords);
-    const updated = state.words.map(record => selected.has(record.key) ? {...record,categories:[...new Set([...(record.categories||[]),category.id])],updatedAt:Date.now()} : record);
-    await Promise.all(updated.filter(record=>selected.has(record.key)).map(record=>idbPut("words",record)));
-    state.words=updated;
-    state.selectedWords.clear();
-    showToast(`分類「${name}」已建立，並加入所選單字`);
-  } else showToast("分類已建立");
-  renderLibrary();
-}
+
 async function manualAdd() {
   const raw = window.prompt("輸入要加入單字本的英文單字");
   const word = normalizeWord(raw);
@@ -483,12 +471,10 @@ async function manualAdd() {
     return;
   }
   const key = word;
-  if (state.words.some(item => item.key === key)) {
-    showToast("這個單字已在單字本中");
-    return;
-  }
+  const existing=state.words.find(item=>item.key===key);
+  if(existing){if((existing.collectionIds||[]).includes(state.activeCollectionId)){showToast("這個單字已在目前單字本中");return;}const updated={...existing,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(item=>item.key===key?updated:item);renderLibrary();showToast("已加入目前單字本");return;}
   const note = window.prompt("中文意思或個人筆記（可留空）") || "";
-  const record = { key, word, payload: null, note: note.trim(), categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+  const record = { key, word, payload: null, note: note.trim(), collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
   await idbPut("words", record);
   state.words.unshift(record);
   renderLibrary();
@@ -501,6 +487,7 @@ async function exportBackup() {
     format: "lexi-backup-v1",
     exportedAt: new Date().toISOString(),
     words: state.words,
+    collections: state.collections,
     categories: state.categories,
     recent: state.recent
   };
@@ -530,11 +517,13 @@ async function importBackup(file) {
       const key = normalizeWord(imported.key || word);
       const current = existing.get(key);
       const newer = !current || (imported.updatedAt || imported.createdAt || 0) >= (current.updatedAt || current.createdAt || 0);
-      if (newer) await idbPut("words", { ...imported, key, word, categories: Array.isArray(imported.categories) ? imported.categories : [] });
+      if (newer) await idbPut("words", { ...imported, key, word, collectionIds:Array.isArray(imported.collectionIds)&&imported.collectionIds.length?imported.collectionIds:[state.activeCollectionId], categories: Array.isArray(imported.categories) ? imported.categories : [] });
     }
+    const collectionIds=new Set(state.collections.map(item=>item.id));
+    for(const collection of Array.isArray(backup.collections)?backup.collections:[])if(collection?.id&&collection?.name&&!collectionIds.has(collection.id))await idbPut("collections",collection);
     const categoryIds = new Set(state.categories.map(item => item.id));
     for (const category of backup.categories) {
-      if (category?.id && category?.name && !categoryIds.has(category.id)) await idbPut("categories", category);
+      if (category?.id && category?.name && !categoryIds.has(category.id)) await idbPut("categories", {...category,collectionId:category.collectionId||state.activeCollectionId});
     }
     for (const item of Array.isArray(backup.recent) ? backup.recent : []) {
       const key = normalizeWord(item.word || item.key);
@@ -545,10 +534,14 @@ async function importBackup(file) {
     }
     state.words = await idbGetAll("words");
     state.categories = await idbGetAll("categories");
+    state.collections = await idbGetAll("collections");
+    if(!state.collections.length){const legacy={id:"collection-default",name:"我的單字本",createdAt:Date.now()};await idbPut("collections",legacy);state.collections=[legacy];}
+    state.activeCollectionId=state.collections[0].id;
     state.recent = await idbGetAll("recent");
     state.recent.sort((a, b) => b.at - a.at);
     state.recent = state.recent.slice(0, 8);
     renderRecent();
+    renderCollectionSelectors();
     renderLibrary();
     renderPractice();
     showToast("備份已匯入（以較新的資料為準）");
@@ -559,10 +552,7 @@ async function importBackup(file) {
   }
 }
 
-function practiceRecords() {
-  const category=$("#cardCategory")?.value||"all";
-  return [...state.words].filter(record=>category==="all"||(record.categories||[]).includes(category)).sort((a,b)=>(a.word||"").localeCompare(b.word||""));
-}
+function practiceRecords(){const id=$('#cardCollection')?.value||state.activeCollectionId,cat=$('#cardCategory')?.value||'all';return [...state.words].filter(w=>(w.collectionIds||[]).includes(id)&&(cat==='all'||(w.categories||[]).includes(cat))).sort((a,b)=>(a.word||'').localeCompare(b.word||''));}
 
 function renderCard() {
   const area = $("#flashcardArea");
@@ -578,49 +568,20 @@ function renderCard() {
   area.innerHTML = `<button class="flashcard ${state.cardRevealed ? "revealed" : ""}" data-action="card-reveal" aria-label="翻轉單字卡"><span class="eyebrow">${state.cardRevealed ? "ANSWER" : "RECALL"}</span><div class="flashcard-word">${escapeHtml(record.word)}</div>${state.cardRevealed ? `<div class="flashcard-answer">${escapeHtml(gloss || "中文待補充，點擊單字可編輯筆記")}</div><span class="flashcard-hint">${escapeHtml(record.note ? "個人筆記" : record.koreaderGloss ? "KOReader 詞庫" : "來源中文翻譯")}</span>` : '<span class="flashcard-hint">先回想中文意思，再翻開答案</span>'}</button><div class="flashcard-controls"><button class="secondary-button" data-action="card-prev">上一張</button><button class="primary-button" data-action="card-reveal">${state.cardRevealed ? "隱藏答案" : "翻開答案"}</button><button class="secondary-button" data-action="card-next">下一張</button></div><div class="flashcard-controls"><button class="tiny-button" data-action="card-level" data-level="learning">標記：學習中</button><button class="tiny-button" data-action="card-level" data-level="known">標記：熟悉</button></div>`;
 }
 
-function startQuiz() {
-  const category=$("#quizCategory")?.value||"all";
-  const type=$("#quizType")?.value||"vocab";
-  const direction=$("#quizDirection")?.value||"en-zh";
-  state.quizDirection=direction;state.quizType=type;
-  const pool=getQuizPool(category,type).sort(()=>Math.random()-.5);
-  const countValue=$("#quizCount")?.value||"10";
-  const limit=countValue==="all"?pool.length:Number(countValue);
-  const selected=pool.slice(0,Math.max(1,limit));
+function startQuiz(){
+  const id=$('#quizCollection')?.value||state.activeCollectionId,cat=$('#quizCategory')?.value||'all',direction=$('#quizDirection')?.value||'en-zh';state.quizDirection=direction;
+  const pool=getQuizPool(id,cat).sort(()=>Math.random()-.5),v=$('#quizCount')?.value||'10',limit=v==='all'?pool.length:Number(v),selected=pool.slice(0,Math.max(1,limit));
   if(selected.length<2){state.quiz=[];renderQuiz();return;}
-  state.quiz=selected.map(item=>{
-    const candidates=pool.filter(other=>other.record.key!==item.record.key);
-    const distractors=candidates.slice(0,3);
-    const options=[item,...distractors].sort(()=>Math.random()-.5);
-    return {...item,options,correctKey:item.record.key};
-  });
-  state.quizIndex=0;state.quizAnswered=false;state.quizScore=0;state.quizChoice=null;
-  renderQuiz();
+  state.quiz=selected.map(item=>{const candidates=pool.filter(x=>x.record.key!==item.record.key),options=[item,...candidates.slice(0,3)].sort(()=>Math.random()-.5);return {...item,options,correctKey:item.record.key};});
+  state.quizIndex=0;state.quizAnswered=false;state.quizScore=0;state.quizChoice=null;renderQuiz();
 }
-function renderQuiz() {
-  const area=$("#quizArea");
-  if(state.quiz.length<2){
-    $("#quizProgress").textContent="";
-    area.innerHTML='<div class="empty-state">符合條件的單字或例句不足 2 個。若要做 10 題，單字本中至少要有 10 個符合條件的項目。</div>';
-    return;
-  }
-  if(state.quizIndex>=state.quiz.length){
-    $("#quizProgress").textContent=`${state.quiz.length} / ${state.quiz.length}`;
-    area.innerHTML=`<div class="empty-state"><strong>本輪完成</strong><p>答對 ${state.quizScore} / ${state.quiz.length} 題。</p><button class="primary-button" data-action="quiz-restart">再測一次</button><button class="secondary-button" data-action="quiz-return">返回測驗設定</button></div>`;
-    return;
-  }
-  const question=state.quiz[state.quizIndex];
-  $("#quizProgress").textContent=`${state.quizIndex+1} / ${state.quiz.length}`;
-  const prompt=state.quizType==="cloze"
-    ? question.example.replace(question.pattern,"$1□□□□")
-    : state.quizDirection==="zh-en"?question.gloss:question.record.word;
-  const optionText=option=>state.quizType==="cloze"||state.quizDirection==="zh-en"?option.record.word:option.gloss;
-  area.innerHTML=`<div class="quiz-question"><p class="eyebrow">${state.quizType==="cloze"?"CONTEXTUAL CLOZE · 文意選填":state.quizDirection==="zh-en"?"請選出對應的英文單字":"請選出最符合的中文意思"}</p><div class="quiz-word">${escapeHtml(prompt)}</div><p class="muted small">${state.quizType==="cloze"?"依照句意與上下文，選出最適合填入空格的單字。":""}</p>${question.options.map(option=>{
-    const correct=option.record.key===question.correctKey;
-    const cls=state.quizAnswered&&correct?"correct":state.quizAnswered&&option.record.key===state.quizChoice?"wrong":"";
-    return `<button class="quiz-option ${cls}" data-action="quiz-answer" data-key="${escapeHtml(option.record.key)}" ${state.quizAnswered?"disabled":""}>${escapeHtml(optionText(option))}</button>`;
-  }).join("")}${state.quizAnswered?`<p class="search-message">${state.quizChoice===question.correctKey?"答對了。":`正確答案：${escapeHtml(question.record.word)}`}</p><button class="primary-button" data-action="quiz-next">${state.quizIndex===state.quiz.length-1?"查看結果":"下一題"}</button>`:""}</div>`;
+function renderQuiz(){
+  const area=$('#quizArea');if(state.quiz.length<2){$('#quizProgress').textContent='';area.innerHTML='<div class="empty-state">符合條件的單字不足 2 個，請檢查單字本、分類或中文提示。</div>';return;}
+  if(state.quizIndex>=state.quiz.length){$('#quizProgress').textContent=state.quiz.length+' / '+state.quiz.length;area.innerHTML='<div class="empty-state"><strong>本輪完成</strong><p>答對 '+state.quizScore+' / '+state.quiz.length+' 題。</p><button class="primary-button" data-action="quiz-restart">再測一次</button><button class="secondary-button" data-action="quiz-return">返回測驗設定</button></div>';return;}
+  const q=state.quiz[state.quizIndex];$('#quizProgress').textContent=(state.quizIndex+1)+' / '+state.quiz.length;const prompt=state.quizDirection==='zh-en'?q.gloss:q.record.word,optionText=x=>state.quizDirection==='zh-en'?x.record.word:x.gloss;
+  area.innerHTML='<div class="quiz-question"><p class="eyebrow">'+(state.quizDirection==='zh-en'?'中文 → 英文':'英文 → 中文')+'</p><div class="quiz-word">'+escapeHtml(prompt)+'</div><p class="muted small">選出最符合的答案</p>'+q.options.map(x=>{const correct=x.record.key===q.correctKey,cls=state.quizAnswered&&correct?'correct':state.quizAnswered&&x.record.key===state.quizChoice?'wrong':'';return '<button class="quiz-option '+cls+'" data-action="quiz-answer" data-key="'+escapeHtml(x.record.key)+'" '+(state.quizAnswered?'disabled':'')+'>'+escapeHtml(optionText(x))+'</button>';}).join('')+(state.quizAnswered?'<p class="search-message">'+(state.quizChoice===q.correctKey?'答對了。':'正確答案：'+escapeHtml(q.record.word)+' · '+escapeHtml(q.gloss))+'</p><button class="primary-button" data-action="quiz-next">'+(state.quizIndex===state.quiz.length-1?'查看結果':'下一題')+'</button>':'')+'</div>';
 }
+
 function renderPractice() {
   renderCard();
 }
@@ -649,19 +610,20 @@ function speakWord(word) {
 async function openSavedWord(word) {
   const record=state.words.find(item=>item.key===normalizeWord(word));
   if(!record)return;
+  state.currentKoReaderGloss=record.koreaderGloss||"";
+  state.currentMachineGloss=record.machineGloss||"";
   switchView("word-detail");
   $("#searchInput").value=record.word;
   $("#searchMessage").textContent=record.payload?"":"正在載入單字資料⋯";
   if(record.payload){renderDetail(record.payload,record.word,"cache");$("#searchMessage").textContent="";await attachKoReaderSupplement(record.word);return;}
   await doSearch(record.word);
 }
-async function removeSaved(word) {
-  const key = normalizeWord(word);
-  await idbDelete("words", key);
-  state.words = state.words.filter(record => record.key !== key);
-  renderLibrary();
-  renderPractice();
-  showToast("已移除單字");
+async function removeSaved(word){
+  const key=normalizeWord(word),record=state.words.find(x=>x.key===key);if(!record)return;
+  const ids=(record.collectionIds||[]).filter(id=>id!==state.activeCollectionId);
+  if(ids.length){const updated={...record,collectionIds:ids,categories:(record.categories||[]).filter(id=>state.categories.some(c=>c.id===id&&c.collectionId!==state.activeCollectionId)),updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}
+  else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}
+  renderLibrary();renderPractice();showToast('已從目前單字本移除');
 }
 
 async function handleAction(button) {
@@ -704,12 +666,49 @@ async function handleAction(button) {
   }
 }
 
+let autocompleteTimer=null;
+async function localPrefixSuggestions(prefix){
+  const found=state.words.filter(w=>w.word?.toLowerCase().startsWith(prefix)).map(w=>w.word);
+  if(state.koreaderReady){
+    for(const storeName of ['koreaderEntries','koreaderAliases']){
+      try{const rows=await new Promise((resolve,reject)=>{const tx=state.db.transaction(storeName,'readonly'),index=tx.objectStore(storeName).index('wordKey'),request=index.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));const out=[];request.onsuccess=()=>{const cursor=request.result;if(cursor&&out.length<16){out.push(cursor.value.word);cursor.continue();}else resolve(out);};request.onerror=()=>reject(request.error);});found.push(...rows);}catch{}
+    }
+  }
+  return [...new Set(found.filter(w=>w&&w.toLowerCase().startsWith(prefix)))].slice(0,12);
+}
+async function fetchWordSuggestions(prefix){
+  const value=normalizeWord(prefix);if(!/^[a-z][a-z'-]*$/i.test(value))return [];
+  try{const response=await fetch('https://api.datamuse.com/sug?s='+encodeURIComponent(value)+'&max=18');if(!response.ok)throw new Error('suggestion service unavailable');const rows=await response.json();const exact=rows.map(x=>x.word).filter(w=>w&&w.toLowerCase().startsWith(value)).slice(0,12);return exact.length?exact:await localPrefixSuggestions(value);}catch{return await localPrefixSuggestions(value);}
+}
+function bindAutocomplete(){
+  const input=$('#searchInput'),list=$('#wordSuggestions');if(!input||!list)return;
+  input.addEventListener('input',()=>{clearTimeout(autocompleteTimer);const prefix=input.value.trim();if(!prefix){list.innerHTML='';list.hidden=true;return;}autocompleteTimer=setTimeout(async()=>{const words=await fetchWordSuggestions(prefix);if(input.value.trim()!==prefix)return;list.innerHTML=words.map(w=>'<button type="button" class="word-suggestion" role="option" data-suggestion-word="'+escapeHtml(w)+'">'+escapeHtml(w)+'</button>').join('');list.hidden=!words.length;},180);});
+  list.addEventListener('click',event=>{const item=event.target.closest('[data-suggestion-word]');if(!item)return;const word=item.dataset.suggestionWord;input.value=word;list.hidden=true;list.innerHTML='';doSearch(word);});
+  document.addEventListener('click',event=>{if(!event.target.closest('#searchForm')&&!event.target.closest('#wordSuggestions'))list.hidden=true;});
+}
+function bindSelectionTranslation(){
+  const popup=$('#selectionTranslate'),button=$('#selectionTranslateButton');let last='';
+  document.addEventListener('selectionchange',()=>{setTimeout(()=>{const selected=window.getSelection()?.toString().trim()||'';if(!selected||selected.length>45||!/^[A-Za-z][A-Za-z' -]*$/.test(selected)||state.activeView==='search'&&selected.length===0){popup.hidden=true;return;}const range=window.getSelection().rangeCount?window.getSelection().getRangeAt(0):null;if(!range){popup.hidden=true;return;}last=selected;button.textContent='查詢：'+selected;const rect=range.getBoundingClientRect();popup.style.left=Math.max(8,Math.min(window.innerWidth-150,rect.left+rect.width/2-70))+'px';popup.style.top=Math.max(8,rect.top-46)+'px';popup.hidden=false;},180);});
+  const showWord=(word,rect)=>{last=word;button.textContent='查詢：'+word;popup.style.left=Math.max(8,Math.min(window.innerWidth-170,rect.left+rect.width/2-78))+'px';popup.style.top=Math.max(8,rect.top-46)+'px';popup.hidden=false;};
+  document.addEventListener('click',event=>{if(!event.target.closest('.definition,.example-block,.quick-definition,.translation-text'))return;const x=event.clientX,y=event.clientY;let range=null;try{range=document.caretRangeFromPoint?.(x,y)||null;}catch{}if(!range)return;const node=range.startContainer;if(node.nodeType!==3)return;const value=node.nodeValue||'',offset=range.startOffset;const match=[...value.matchAll(/[A-Za-z][A-Za-z'-]*/g)].find(m=>offset>=m.index&&offset<=m.index+m[0].length);if(!match)return;const word=match[0];if(word.length<2)return;const wordRange=document.createRange();wordRange.setStart(node,match.index);wordRange.setEnd(node,match.index+word.length);showWord(word,wordRange.getBoundingClientRect());});
+  button.addEventListener('mousedown',event=>event.preventDefault());
+  button.addEventListener('click',()=>{const word=last;popup.hidden=true;if(word){$('#searchInput').value=word;doSearch(word);}});
+  document.addEventListener('scroll',()=>{popup.hidden=true;},{passive:true});
+}
+
 function bindEvents() {
   $("#navBack").addEventListener("click",goBack);
+  let swipeStartX=0,swipeStartY=0;
+  document.addEventListener('touchstart',event=>{const t=event.changedTouches[0];swipeStartX=t.clientX;swipeStartY=t.clientY;},{passive:true});
+  document.addEventListener('touchend',event=>{const t=event.changedTouches[0],dx=t.clientX-swipeStartX,dy=t.clientY-swipeStartY;if(state.activeView!=='search'&&swipeStartX<28&&dx>95&&Math.abs(dy)<70)goBack();},{passive:true});
+
   $("#searchForm").addEventListener("submit", event => {
     event.preventDefault();
+    $("#wordSuggestions").hidden=true;
     doSearch($("#searchInput").value);
   });
+  bindAutocomplete();
+  bindSelectionTranslation();
   const drawer = $("#appDrawer"), backdrop = $("#drawerBackdrop");
   const closeDrawer = () => { drawer.classList.remove("open"); backdrop.hidden = true; drawer.setAttribute("aria-hidden","true"); $("#drawerOpen").setAttribute("aria-expanded","false"); };
   const openDrawer = () => { drawer.classList.add("open"); backdrop.hidden = false; drawer.setAttribute("aria-hidden","false"); $("#drawerOpen").setAttribute("aria-expanded","true"); };
@@ -723,12 +722,15 @@ function bindEvents() {
   document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!quickBackdrop.hidden)quickBackdrop.hidden=true;else if(drawer.classList.contains("open"))closeDrawer();else if(state.activeView!=="search")goBack();}});
   quickBackdrop.addEventListener("click",event=>{if(event.target===quickBackdrop)quickBackdrop.hidden=true;});
   $("#quickLookupForm").addEventListener("submit",event=>{event.preventDefault();const value=$("#quickLookupInput").value;quickBackdrop.hidden=true;$("#searchInput").value=value;doSearch(value);});
-  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個不同詞義的單字。")});
+  $("#quizStart").addEventListener("click",()=>{startQuiz();if(state.quiz.length){switchView("quiz-run");}else showToast("符合條件的單字不足，至少需要 2 個有中文提示的單字。")});
   $("#quizExit").addEventListener("click",()=>switchView("quiz"));
   $("#quizCategory").addEventListener("change",updateQuizPoolInfo);
+  $("#quizCollection").addEventListener("change",()=>{renderCategorySelectors();updateQuizPoolInfo();});
+  $("#collectionFilter").addEventListener("change",()=>{state.activeCollectionId=$("#collectionFilter").value;state.selectedWords.clear();state.selectionMode=false;renderCategorySelectors();renderLibrary();renderPractice();updateQuizPoolInfo();});
+  $("#cardCollection").addEventListener("change",()=>{renderCategorySelectors();state.cardIndex=0;state.cardRevealed=false;renderCard();});
+  $("#createCollection").addEventListener("click",()=>createCollection().catch(e=>showToast(e.message)));
   $("#quizCount").addEventListener("change",updateQuizPoolInfo);
   $("#quizDirection").addEventListener("change",updateQuizPoolInfo);
-  $("#quizType").addEventListener("change",updateQuizPoolInfo);
   $$("[data-practice]").forEach(button => button.addEventListener("click", () => setPracticeTab(button.dataset.practice)));
   document.addEventListener("click", event => {
     const button = event.target.closest("[data-action]");
@@ -742,6 +744,7 @@ function bindEvents() {
   });
   $("#manualAdd").addEventListener("click", () => manualAdd().catch(error => showToast(error.message)));
   $("#createCategory").addEventListener("click", () => createCategory().catch(error => showToast(error.message)));
+  $("#toggleSelection").addEventListener("click",()=>{state.selectionMode=!state.selectionMode;if(!state.selectionMode)state.selectedWords.clear();renderLibrary();});
   $("#categoryFilter").addEventListener("change", renderLibrary);
   $("#selectAllWords").addEventListener("change",event=>{
     const visible=[...document.querySelectorAll("[data-select-word]")].map(input=>input.dataset.selectWord);
@@ -795,6 +798,7 @@ async function init() {
       $("#searchMessage").textContent = "本機儲存目前無法使用；查詢仍可嘗試線上進行，但收藏與備份暫時不可用。";
       state.words = [];
       state.categories = [];
+      state.collections = [];
       state.recent = [];
       renderLibrary();
       renderRecent();

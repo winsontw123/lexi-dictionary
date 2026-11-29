@@ -145,3 +145,25 @@ button:active{transform:scale(.985)}
 .flashcard{transition:transform .28s cubic-bezier(.2,.8,.2,1),background-color .25s,border-color .25s}
 .toast{transition:opacity .25s,transform .25s}
 @media(max-width:520px){.detail-panel{padding:16px;border-radius:15px}.detail-word{font-size:30px}.word-row{padding:13px 10px}.selection-toolbar{gap:9px}}
+
+
+/* Collection workflow, explicit selection, and text-selection lookup */
+[hidden]{display:none!important}
+.collection-toolbar{align-items:center}
+.collection-toolbar select{flex:1;min-width:0}
+.library-toolbar{gap:9px}
+#toggleSelection{white-space:nowrap}
+.selection-toolbar[hidden]{display:none!important}
+.selection-toolbar{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:4px 0 12px}
+.selection-toolbar .selection-hint{color:var(--muted)}
+.word-select{width:20px;height:20px;accent-color:var(--accent);margin:0 2px 0 0}
+.selection-translate{position:fixed;z-index:1000;max-width:calc(100vw - 16px);padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.16)}
+.selection-translate button{border:0;border-radius:8px;background:var(--accent);color:#fff;padding:8px 12px;font-size:12px;font-weight:650;white-space:nowrap}
+.machine-translation-supplement{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.machine-translation-supplement p{margin:8px 0 0}
+@media(max-width:520px){.collection-toolbar{display:flex}.collection-toolbar .secondary-button{padding:9px 10px;font-size:12px}.flashcard-toolbar{flex-wrap:wrap}.flashcard-toolbar select{max-width:48%}.library-toolbar{flex-wrap:wrap}.library-toolbar select{min-width:0;flex:1}}
+
+.word-suggestions{display:flex;flex-wrap:wrap;gap:7px;margin:-2px 0 12px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.word-suggestions[hidden]{display:none!important}
+.word-suggestion{border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:7px 11px;font-size:13px;color:var(--text)}
+.word-suggestion:active{background:var(--accent-soft);border-color:var(--accent)}
