@@ -377,7 +377,7 @@ async function saveNote(word) {
   let record = state.words.find(item => item.key === key);
   const note = $("#wordNote")?.value.trim() || "";
   if (!record) {
-    record = { key, word, payload: state.currentPayload, note, collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
+    record = { key, word, payload: state.currentPayload, note, machineGloss:state.currentMachineGloss||"", collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     state.words.unshift(record);
   } else {
     record = { ...record, payload: state.currentPayload || record.payload, collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
