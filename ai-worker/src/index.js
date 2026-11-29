@@ -154,6 +154,8 @@ function buildInstructions(task, body) {
   if (task === "cloze") {
     base.push("Create an original English cloze passage for a Taiwan senior-high-school learner.");
     base.push("The passage must read naturally as a coherent article, not as disconnected example sentences. Match the requested difficulty and use vocabulary, grammar, collocations, and discourse clues appropriately.");
+    base.push("Aim for roughly 130-180 words for 5 blanks, 200-260 words for 8 blanks, and 250-320 words for 10 blanks. Keep the article coherent and avoid filler.");
+    if (body.targetWords) base.push("The learner supplied target vocabulary: " + body.targetWords + ". Incorporate as many as can be used naturally, and prioritize testing suitable target words in the blanks. Never force a word into an unnatural sentence.");
     base.push("Use exactly the requested number of blanks. Mark each blank in the passage as 【1】, 【2】, and so on, matching question numbers.");
     base.push("Each question must have exactly four distinct options. All four options should be grammatically plausible enough to require reasoning, but there must be exactly one defensible best answer in the given context. Avoid ambiguous questions.");
     base.push("The answer field must exactly match one of the four option strings. Explain the contextual and grammatical evidence for the answer, and explain why each distractor is unsuitable.");
