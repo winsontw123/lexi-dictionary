@@ -275,7 +275,7 @@ function renderDetail(payload, word, source, warning = "") {
   const sourceStatus = source === "cache" ? "本機快取" : source === "stale-cache" ? "離線／舊快取" : source === "local" ? "本機英漢詞庫" : "線上資料";
   const senses = englishEntries.flatMap(entry => (entry.senses || []).map(sense => ({sense, pos:entry.partOfSpeech || "詞性未標明"})));
   const quick = senses.slice(0, 2).map(({sense,pos},i) => {
-    const gloss = (sense.translations || []).map(classifyChineseTranslation).filter(Boolean).map(x=>x.word)[0] || "";
+    const gloss = [...new Set((sense.translations || []).map(classifyChineseTranslation).filter(Boolean).map(x=>x.word))].join("；");
     return `<article class="quick-sense"><div class="quick-sense-meta"><span class="pos-tag">${escapeHtml(pos)}</span><span class="sense-number">詞義 ${i+1}</span></div><p class="quick-definition">${escapeHtml(sense.definition || "來源未提供英文定義")}</p>${gloss ? `<p class="quick-gloss">${escapeHtml(gloss)}</p>` : ""}</article>`;
   }).join("");
   const advanced = englishEntries.map(renderEntry).join("");
@@ -304,6 +304,17 @@ function renderDetail(payload, word, source, warning = "") {
     <details class="detail-disclosure"><summary>資料來源與授權</summary><p class="attribution">資料來源：<a class="plain-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">Wiktionary 原始詞條 ↗</a>${license.name ? ` · 授權：${escapeHtml(license.name)}${license.url ? `（<a class="plain-link" href="${escapeHtml(license.url)}" target="_blank" rel="noopener">授權說明</a>）` : ""}` : ""}。詞義與翻譯依來源提供情況而異。</p></details>
   `;
 }
+async function attachMachineTranslation(word,payload){
+  const hasDictionaryChinese=flattenFreeDictionaryPayload(payload).some(s=>(s.chineseTranslations||[]).length);
+  if(hasDictionaryChinese||state.currentKoReaderGloss)return;
+  const panel=$('#detailPanel');if(!panel||panel.hidden)return;
+  try{
+    const key='mt-'+normalizeWord(word),cached=await idbGet('cache',key).catch(()=>null);let translated=cached?.translation;
+    if(!translated){const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(word)+'&langpair=en%7Czh-TW';const response=await fetch(url,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('翻譯服務暫時無法使用');const data=await response.json();translated=String(data?.responseData?.translatedText||'').trim();if(!translated||normalizeWord(translated)===normalizeWord(word)||data.responseStatus!==200)throw new Error('沒有取得可用的中文補充');await idbPut('cache',{key,translation:translated,savedAt:Date.now()}).catch(()=>{});}
+    const existing=state.words.find(x=>x.key===normalizeWord(word));if(existing&&!existing.machineGloss){const updated={...existing,machineGloss:translated,machineGlossSource:'mymemory',updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===updated.key?updated:x);renderLibrary();}
+    const section=document.createElement('section');section.className='machine-translation-supplement';section.innerHTML='<div class="koreader-heading"><div><p class="eyebrow">MACHINE TRANSLATION</p><h3>機器翻譯參考</h3></div><span class="koreader-badge">補充</span></div><p>'+escapeHtml(translated)+'</p><p class="muted small">此結果由 MyMemory 機器翻譯提供，不是詞典釋義；單字可能有多種意思，請勿單獨依此判斷用法。</p><p class="muted small">來源：<a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a></p>';panel.append(section);
+  }catch(error){console.info('Machine translation unavailable:',error.message);}
+}
 async function doSearch(rawWord) {
   const word = normalizeWord(rawWord);
   if (!word || !/^[a-z][a-z' -]*$/i.test(word)) {
@@ -328,6 +339,7 @@ async function doSearch(rawWord) {
     }
     renderDetail(result.payload, word, result.source, result.warning || "");
     await attachKoReaderSupplement(word);
+    await attachMachineTranslation(word,result.payload);
     $("#searchMessage").textContent = result.source === "stale-cache" ? "目前無法連線，顯示的是先前快取資料。" : "";
     addRecent(word);
   } catch (error) {
@@ -376,7 +388,7 @@ async function saveNote(word) {
 
 function getMandarinGlosses(record){
   const out=[];const add=value=>{const v=String(value||'').trim();if(v&&!out.includes(v))out.push(v);};
-  add(record.note);add(record.koreaderGloss);
+  add(record.note);add(record.koreaderGloss);add(record.machineGloss);
   if(record.payload)for(const sense of flattenFreeDictionaryPayload(record.payload)){for(const t of [...(sense.mandarinTranslations||[]),...(sense.unspecifiedChineseTranslations||[]),...(sense.chineseTranslations||[])])add(t.word);}
   return out;
 }
