@@ -365,7 +365,7 @@ async function saveNote(word) {
     record = { key, word, payload: state.currentPayload, note, collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     state.words.unshift(record);
   } else {
-    record = { ...record, payload: state.currentPayload || record.payload, note, updatedAt: Date.now() };
+    record = { ...record, payload: state.currentPayload || record.payload, collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
     state.words = state.words.map(item => item.key === key ? record : item);
   }
   await idbPut("words", record);
@@ -455,10 +455,8 @@ async function manualAdd() {
     return;
   }
   const key = word;
-  if (state.words.some(item => item.key === key)) {
-    showToast("這個單字已在單字本中");
-    return;
-  }
+  const existing=state.words.find(item=>item.key===key);
+  if(existing){if((existing.collectionIds||[]).includes(state.activeCollectionId)){showToast("這個單字已在目前單字本中");return;}const updated={...existing,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut("words",updated);state.words=state.words.map(item=>item.key===key?updated:item);renderLibrary();showToast("已加入目前單字本");return;}
   const note = window.prompt("中文意思或個人筆記（可留空）") || "";
   const record = { key, word, payload: null, note: note.trim(), collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
   await idbPut("words", record);
@@ -473,6 +471,7 @@ async function exportBackup() {
     format: "lexi-backup-v1",
     exportedAt: new Date().toISOString(),
     words: state.words,
+    collections: state.collections,
     categories: state.categories,
     recent: state.recent
   };
@@ -504,6 +503,8 @@ async function importBackup(file) {
       const newer = !current || (imported.updatedAt || imported.createdAt || 0) >= (current.updatedAt || current.createdAt || 0);
       if (newer) await idbPut("words", { ...imported, key, word, categories: Array.isArray(imported.categories) ? imported.categories : [] });
     }
+    const collectionIds=new Set(state.collections.map(item=>item.id));
+    for(const collection of Array.isArray(backup.collections)?backup.collections:[])if(collection?.id&&collection?.name&&!collectionIds.has(collection.id))await idbPut("collections",collection);
     const categoryIds = new Set(state.categories.map(item => item.id));
     for (const category of backup.categories) {
       if (category?.id && category?.name && !categoryIds.has(category.id)) await idbPut("categories", category);
@@ -517,10 +518,14 @@ async function importBackup(file) {
     }
     state.words = await idbGetAll("words");
     state.categories = await idbGetAll("categories");
+    state.collections = await idbGetAll("collections");
+    if(!state.collections.length){const legacy={id:"collection-default",name:"我的單字本",createdAt:Date.now()};await idbPut("collections",legacy);state.collections=[legacy];}
+    state.activeCollectionId=state.collections[0].id;
     state.recent = await idbGetAll("recent");
     state.recent.sort((a, b) => b.at - a.at);
     state.recent = state.recent.slice(0, 8);
     renderRecent();
+    renderCollectionSelectors();
     renderLibrary();
     renderPractice();
     showToast("備份已匯入（以較新的資料為準）");
@@ -662,6 +667,10 @@ function bindSelectionTranslation(){
 
 function bindEvents() {
   $("#navBack").addEventListener("click",goBack);
+  let swipeStartX=0,swipeStartY=0;
+  document.addEventListener('touchstart',event=>{const t=event.changedTouches[0];swipeStartX=t.clientX;swipeStartY=t.clientY;},{passive:true});
+  document.addEventListener('touchend',event=>{const t=event.changedTouches[0],dx=t.clientX-swipeStartX,dy=t.clientY-swipeStartY;if(state.activeView!=='search'&&swipeStartX<28&&dx>95&&Math.abs(dy)<70)goBack();},{passive:true});
+
   $("#searchForm").addEventListener("submit", event => {
     event.preventDefault();
     doSearch($("#searchInput").value);
