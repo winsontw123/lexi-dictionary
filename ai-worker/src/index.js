@@ -253,7 +253,10 @@ async function handleAI(request, env, origin) {
     ? [{ role: "user", content: [{ type: "input_text", text: JSON.stringify({ mode: body.mode, context: body.context, history: body.history, question: body.prompt }) }] }]
     : [{ role: "user", content: [{ type: "input_text", text: JSON.stringify(body) }] }];
   const maxOutput = task === "cloze" ? 4200 : task === "translate" ? 1200 : 1800;
-  const model = env.OPENAI_MODEL || "gpt-6-luna";
+  const needsDeeperReasoning = task === "cloze" || (task === "ask" && ["grammar", "sentence"].includes(body.mode));
+  const model = needsDeeperReasoning
+    ? (env.OPENAI_DEEP_MODEL || "gpt-6.2-sol")
+    : (env.OPENAI_MODEL || "gpt-6-luna");
   let upstream;
   try {
     upstream = await fetch("https://api.openai.com/v1/responses", {
@@ -337,7 +340,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "lexi-ai", configured: !!env.OPENAI_API_KEY, model: env.OPENAI_MODEL || "gpt-6-luna" }, 200, allowedOrigin);
+      return json({ ok: true, service: "lexi-ai", configured: !!env.OPENAI_API_KEY, model: env.OPENAI_MODEL || "gpt-6-luna", deepModel: env.OPENAI_DEEP_MODEL || "gpt-6.2-sol" }, 200, allowedOrigin);
     }
     if (url.pathname === "/api/ai" && request.method === "POST") {
       return handleAI(request, env, allowedOrigin);
