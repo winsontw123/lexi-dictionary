@@ -4,6 +4,7 @@ const SHELL = [
   "./styles.css",
   "./app.js",
   "./koreader-importer.js",
+  "./koreader-importer.js",
   "./manifest.webmanifest",
   "./icon.svg",
   "../diagnostics/lexi-v07/freedictionary-adapter.js"
