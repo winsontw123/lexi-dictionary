@@ -4,6 +4,7 @@ import {
   flattenFreeDictionaryPayload
 } from "../diagnostics/lexi-v07/freedictionary-adapter.js";
 import { readKoReaderArchive, parseStarDictIndexBatches, parseStarDictSynonymBatches, renderKoReaderHtml } from "./koreader-importer.js";
+import { callLexiAI, getAIConfig, saveAIConfig, testLexiAI } from "./ai-client.js";
 
 const DB_NAME = "lexi-personal-v08";
 const DB_VERSION = 3;
@@ -37,7 +38,12 @@ const state = {
   quizScore: 0,
   quizChoice: null,
   selectedWords: new Set(),
-  viewHistory: []
+  viewHistory: [],
+  aiConversation: [],
+  aiContext: "",
+  aiCloze: null,
+  aiClozeAnswers: {},
+  currentAITranslation: null
 };
 
 function normalizeWord(value) {
@@ -291,7 +297,7 @@ function renderDetail(payload, word, source, warning = "") {
       <button class="pronunciation-button" data-action="speak" data-word="${escapeHtml(word)}" aria-label="播放發音">▶</button>
     </header>
     ${warning ? `<p class="search-message">${escapeHtml(warning)}；目前顯示先前快取資料。</p>` : ""}
-    <div class="detail-actions primary-detail-actions"><button class="primary-button" data-action="toggle-save" data-word="${escapeHtml(word)}">${saved ? "已加入單字本" : "加入單字本"}</button></div>
+    <div class="detail-actions primary-detail-actions"><button class="primary-button" data-action="toggle-save" data-word="${escapeHtml(word)}">${saved ? "已加入單字本" : "加入單字本"}</button><button class="secondary-button" data-action="ai-explain-word" data-word="${escapeHtml(word)}">AI 深度解析</button></div>
     <section class="detail-section quick-section"><div class="detail-section-heading"><div><p class="eyebrow">AT A GLANCE</p><h3>快速理解</h3></div><span class="muted small">先看這裡</span></div>
       ${quick || '<p class="muted">來源沒有提供可顯示的英文詞義。</p>'}
       ${senses.length>2 ? `<p class="muted small">另有 ${senses.length-2} 個主要詞義，收在下方進階內容。</p>` : ""}
