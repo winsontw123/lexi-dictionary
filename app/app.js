@@ -369,7 +369,7 @@ async function toggleSave(word){
   const key=normalizeWord(word),existing=state.words.find(x=>x.key===key),inBook=existing&&(existing.collectionIds||[]).includes(state.activeCollectionId);
   if(inBook){const updated={...existing,collectionIds:existing.collectionIds.filter(id=>id!==state.activeCollectionId),categories:(existing.categories||[]).filter(id=>collectionCategories().every(c=>c.id!==id)),updatedAt:Date.now()};
     if(updated.collectionIds.length){await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);}else{await idbDelete('words',key);state.words=state.words.filter(x=>x.key!==key);}showToast('已從這本單字本移除');
-  }else if(existing){const updated={...existing,collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
+  }else if(existing){const updated={...existing,machineGloss:existing.machineGloss||state.currentMachineGloss||'',collectionIds:[...(existing.collectionIds||[]),state.activeCollectionId],updatedAt:Date.now()};await idbPut('words',updated);state.words=state.words.map(x=>x.key===key?updated:x);showToast('已加入目前單字本');
   }else{const record={key,word,payload:state.currentPayload,note:'',koreaderGloss:state.currentKoReaderGloss||'',machineGloss:state.currentMachineGloss||'',koreaderGlossSource:'koreader-en-zh',collectionIds:[state.activeCollectionId],categories:[],level:'new',createdAt:Date.now(),updatedAt:Date.now()};await idbPut('words',record);state.words.unshift(record);showToast('已加入目前單字本');}
   renderDetail(state.currentPayload,word,'cache');await attachKoReaderSupplement(word);renderLibrary();renderPractice();
 }
@@ -382,7 +382,7 @@ async function saveNote(word) {
     record = { key, word, payload: state.currentPayload, note, machineGloss:state.currentMachineGloss||"", collectionIds:[state.activeCollectionId], categories: [], level: "new", createdAt: Date.now(), updatedAt: Date.now() };
     state.words.unshift(record);
   } else {
-    record = { ...record, payload: state.currentPayload || record.payload, collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
+    record = { ...record, payload: state.currentPayload || record.payload, machineGloss:record.machineGloss||state.currentMachineGloss||'', collectionIds:[...new Set([...(record.collectionIds||[]),state.activeCollectionId])], note, updatedAt: Date.now() };
     state.words = state.words.map(item => item.key === key ? record : item);
   }
   await idbPut("words", record);
@@ -682,7 +682,6 @@ function bindSelectionTranslation(){
   const showWord=(word,rect)=>{last=word;button.textContent='查詢：'+word;popup.style.left=Math.max(8,Math.min(window.innerWidth-170,rect.left+rect.width/2-78))+'px';popup.style.top=Math.max(8,rect.top-46)+'px';popup.hidden=false;};
   document.addEventListener('click',event=>{if(!event.target.closest('.definition,.example-block,.quick-definition,.translation-text'))return;const x=event.clientX,y=event.clientY;let range=null;try{range=document.caretRangeFromPoint?.(x,y)||null;}catch{}if(!range)return;const node=range.startContainer;if(node.nodeType!==3)return;const value=node.nodeValue||'',offset=range.startOffset;const match=[...value.matchAll(/[A-Za-z][A-Za-z'-]*/g)].find(m=>offset>=m.index&&offset<=m.index+m[0].length);if(!match)return;const word=match[0];if(word.length<2)return;const wordRange=document.createRange();wordRange.setStart(node,match.index);wordRange.setEnd(node,match.index+word.length);showWord(word,wordRange.getBoundingClientRect());});
   button.addEventListener('mousedown',event=>event.preventDefault());
-  button.addEventListener('touchstart',event=>event.preventDefault(),{passive:false});
   button.addEventListener('click',()=>{const word=last;popup.hidden=true;if(word){$('#searchInput').value=word;doSearch(word);}});
   document.addEventListener('scroll',()=>{popup.hidden=true;},{passive:true});
 }
