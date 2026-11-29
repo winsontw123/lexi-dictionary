@@ -207,8 +207,12 @@ function renderSense(sense, index, depth = 0) {
   const nested = (sense.subsenses || []).map((child, childIndex) => renderSense(child, `${index}.${childIndex}`, depth + 1)).join("");
   return `<article class="sense"><span class="sense-number">${escapeHtml(index)}${depth ? " 次要詞義" : ""}</span><p class="definition">${escapeHtml(sense.definition || "（來源未提供英文定義）")}</p><div class="definition-tags">${tags}</div>${translationHtml(sense)}${examples}${synonymHtml}${nested ? `<div class="nested-senses">${nested}</div>` : ""}</article>`;
 }
-gs || []).join(" · "))}</small></span>`
-  ).join("　");
+
+function renderEntry(entry) {
+  const ipaHtml = (entry.pronunciations || [])
+    .filter(item => item.type === "ipa" && item.value)
+    .map(item => `<span class="ipa-chip">/${escapeHtml(item.value)}/${item.regions?.length ? ` <small>${escapeHtml(item.regions.join(" · "))}</small>` : ""}</span>`)
+    .join("　");
   const forms = extractUsableForms(entry.forms).slice(0, 14);
   const formHtml = forms.length ? `<div class="entry-meta"><h3>詞形</h3><div class="meta-items">${forms.map(form => `<span class="meta-chip">${escapeHtml(form.word)}${form.tags?.length ? ` · ${escapeHtml(form.tags.join(", "))}` : ""}</span>`).join("")}</div></div>` : "";
   const senses = (entry.senses || []).map((sense, index) => renderSense(sense, index + 1)).join("");
@@ -516,12 +520,6 @@ function renderQuiz() {
 function renderPractice() {
   $("#cardsPanel").hidden = state.activePractice !== "cards";
   $("#quizPanel").hidden = state.activePractice !== "quiz";
-  $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === state.activePractice));
-  renderCard();
-  if (state.activePractice === "quiz" && !state.quiz.length) startQuiz();
-  else renderQuiz();
-}
-ePractice !== "quiz";
   $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === state.activePractice));
   renderCard();
   if (state.activePractice === "quiz" && !state.quiz.length) startQuiz();
