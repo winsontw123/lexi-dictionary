@@ -482,3 +482,165 @@ function renderPractice() {
   if (state.activePractice === "quiz" && !state.quiz.length) startQuiz();
   else renderQuiz();
 }
+ePractice !== "quiz";
+  $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === state.activePractice));
+  renderCard();
+  if (state.activePractice === "quiz" && !state.quiz.length) startQuiz();
+  else renderQuiz();
+}
+
+function setPracticeTab(tab) {
+  state.activePractice = tab;
+  if (tab === "quiz") startQuiz();
+  $("#cardsPanel").hidden = tab !== "cards";
+  $("#quizPanel").hidden = tab !== "quiz";
+  $$("[data-practice]").forEach(button => button.classList.toggle("active", button.dataset.practice === tab));
+  renderCard();
+  if (tab === "quiz") renderQuiz();
+}
+
+function speakWord(word) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    showToast("此瀏覽器不支援系統語音");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(word);
+  const voices = window.speechSynthesis.getVoices();
+  utterance.voice = voices.find(voice => voice.lang?.toLowerCase().startsWith("en-gb"))
+    || voices.find(voice => voice.lang?.toLowerCase().startsWith("en-us")) || null;
+  utterance.lang = utterance.voice?.lang || "en-GB";
+  utterance.rate = 0.88;
+  window.speechSynthesis.speak(utterance);
+  showToast("使用系統語音播放（非字典原生錄音）");
+}
+
+async function openSavedWord(word) {
+  const record = state.words.find(item => item.key === normalizeWord(word));
+  if (!record) return;
+  if (!record.payload) {
+    switchView("search");
+    $("#searchInput").value = record.word;
+    await doSearch(record.word);
+    return;
+  }
+  switchView("search");
+  renderDetail(record.payload, record.word, "cache");
+  $("#searchInput").value = record.word;
+}
+
+async function removeSaved(word) {
+  const key = normalizeWord(word);
+  await idbDelete("words", key);
+  state.words = state.words.filter(record => record.key !== key);
+  renderLibrary();
+  renderPractice();
+  showToast("已移除單字");
+}
+
+async function handleAction(button) {
+  const action = button.dataset.action;
+  const word = button.dataset.word;
+  switch (action) {
+    case "recent-search": await doSearch(word); break;
+    case "toggle-save": await toggleSave(word); break;
+    case "save-note": await saveNote(word); break;
+    case "speak": speakWord(word); break;
+    case "go-library": switchView("library"); break;
+    case "open-saved": await openSavedWord(word); break;
+    case "remove-saved": await removeSaved(word); break;
+    case "card-prev": state.cardIndex = (state.cardIndex - 1 + Math.max(1, state.words.length)) % Math.max(1, state.words.length); state.cardRevealed = false; renderCard(); break;
+    case "card-next": state.cardIndex = (state.cardIndex + 1) % Math.max(1, state.words.length); state.cardRevealed = false; renderCard(); break;
+    case "card-reveal": state.cardRevealed = !state.cardRevealed; renderCard(); break;
+    case "card-level": {
+      const record = practiceRecords()[state.cardIndex];
+      if (record) {
+        const updated = { ...record, level: button.dataset.level, updatedAt: Date.now() };
+        await idbPut("words", updated);
+        state.words = state.words.map(item => item.key === updated.key ? updated : item);
+        showToast(button.dataset.level === "known" ? "已標記為熟悉" : "已標記為學習中");
+        renderLibrary();
+      }
+      break;
+    }
+    case "quiz-answer": {
+      if (state.quizAnswered) break;
+      const question = state.quiz[state.quizIndex];
+      state.quizChoice = button.dataset.key;
+      state.quizAnswered = true;
+      if (state.quizChoice === question.correctKey) state.quizScore++;
+      renderQuiz();
+      break;
+    }
+    case "quiz-next": state.quizIndex++; state.quizAnswered = false; state.quizChoice = null; renderQuiz(); break;
+    case "quiz-restart": startQuiz(); break;
+  }
+}
+
+function bindEvents() {
+  $("#searchForm").addEventListener("submit", event => {
+    event.preventDefault();
+    doSearch($("#searchInput").value);
+  });
+  $$("[data-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
+  $$("[data-practice]").forEach(button => button.addEventListener("click", () => setPracticeTab(button.dataset.practice)));
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-action]");
+    if (button) handleAction(button).catch(error => showToast(error.message || "操作失敗"));
+  });
+  $("#clearRecent").addEventListener("click", async () => {
+    await idbClear("recent");
+    state.recent = [];
+    renderRecent();
+    showToast("查詢紀錄已清除");
+  });
+  $("#manualAdd").addEventListener("click", () => manualAdd().catch(error => showToast(error.message)));
+  $("#createCategory").addEventListener("click", () => createCategory().catch(error => showToast(error.message)));
+  $("#categoryFilter").addEventListener("change", renderLibrary);
+  $("#libraryList").addEventListener("change", async event => {
+    const select = event.target.closest("[data-word-category]");
+    if (!select) return;
+    const record = state.words.find(item => item.key === select.dataset.wordCategory);
+    if (!record) return;
+    const updated = { ...record, categories: select.value ? [select.value] : [], updatedAt: Date.now() };
+    await idbPut("words", updated);
+    state.words = state.words.map(item => item.key === updated.key ? updated : item);
+    renderLibrary();
+    showToast("分類已更新");
+  });
+  $("#exportBackup").addEventListener("click", exportBackup);
+  $("#settingsExport").addEventListener("click", exportBackup);
+  const openImport = () => $("#importFile").click();
+  $("#importBackup").addEventListener("click", openImport);
+  $("#settingsImport").addEventListener("click", openImport);
+  $("#importFile").addEventListener("change", event => importBackup(event.target.files?.[0]));
+  $("#themeToggle").addEventListener("click", () => {
+    document.body.classList.toggle("dark");
+    localStorage.setItem("lexi-theme", document.body.classList.contains("dark") ? "dark" : "light");
+  });
+  if (localStorage.getItem("lexi-theme") === "dark") document.body.classList.add("dark");
+  window.addEventListener("online", setConnectionStatus);
+  window.addEventListener("offline", setConnectionStatus);
+}
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !["https:", "http:"].includes(location.protocol)) return;
+  try { await navigator.serviceWorker.register("./sw.js", { scope: "./" }); }
+  catch (error) { console.warn("Service worker registration failed:", error); }
+}
+
+async function init() {
+  try {
+    state.db = await openDatabase();
+    bindEvents();
+    await loadState();
+    setConnectionStatus();
+    registerServiceWorker();
+    if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  } catch (error) {
+    console.error(error);
+    $("#searchMessage").textContent = `Lexi 無法初始化本機資料庫：${error.message || "未知錯誤"}`;
+  }
+}
+
+init();
